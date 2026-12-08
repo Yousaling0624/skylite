@@ -475,9 +475,11 @@ export function caiyunIsDay(skycon) {
 function assertCaiyunPayload(data) {
   if (!data || data.status === "failed") {
     const message = String(data?.error || "Caiyun request failed");
-    const kind = /token|auth|key|permission/i.test(message)
-      ? "auth"
-      : "source";
+    const kind = /rate limit|too many/i.test(message)
+      ? "rate-limit"
+      : /token|auth|key|permission/i.test(message)
+        ? "auth"
+        : "source";
     throw new ApiError(message, { kind });
   }
   if (!data.result) {
@@ -704,14 +706,14 @@ async function fetchCaiyun(city, config, lang, signal) {
   const langParam = lang === "en" ? "en_US" : "zh_CN";
   const options = { signal, timeout: 20000 };
 
-  const [realtime, daily, hourly] = await Promise.all([
-    fetchJSONP(`${base}/realtime.jsonp?lang=${langParam}`, options),
-    fetchJSONP(`${base}/daily.jsonp?dailysteps=7&lang=${langParam}`, options),
-    fetchJSONP(`${base}/hourly.jsonp?hourlysteps=24&lang=${langParam}`, options),
-  ]);
-
-  [realtime, daily, hourly].forEach(assertCaiyunPayload);
-  return normalizeCaiyun({ realtime, daily, hourly }, city);
+  // Use the combined endpoint: Caiyun's free tier rate-limits parallel calls,
+  // and this returns realtime + hourly + daily in a single request.
+  const data = await fetchJSONP(
+    `${base}/weather.jsonp?dailysteps=7&hourlysteps=24&lang=${langParam}`,
+    options
+  );
+  assertCaiyunPayload(data);
+  return normalizeCaiyun({ realtime: data, daily: data, hourly: data }, city);
 }
 
 /* -------------------------------------------------------------------------- */

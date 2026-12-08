@@ -139,6 +139,7 @@ function cacheDom() {
     updatedAt: $("#updatedAt"),
     hourly: $("#hourly"),
     daily: $("#daily"),
+    dailyTitle: $("#dailyTitle"),
     details: $("#details"),
     themeColorMeta: $("#themeColorMeta"),
   });
@@ -589,6 +590,12 @@ function renderDaily(data) {
   const wrap = dom.daily;
   wrap.replaceChildren();
   if (!daily || !Array.isArray(daily.time)) return;
+
+  if (dom.dailyTitle && daily.time.length) {
+    dom.dailyTitle.textContent = t("dailyCount", {
+      count: daily.time.length,
+    });
+  }
 
   const lang = state.prefs.lang;
   const mins = daily.temperature_2m_min || [];
