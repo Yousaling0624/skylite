@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SkyLite · 轻天气</title>
+  <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，基于 Open-Meteo 提供实时天气、逐小时与 7 天预报。">
+  <meta name="theme-color" id="themeColorMeta" content="#0ea5e9">
+  <meta name="color-scheme" content="light dark">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SkyLite">
+  <meta name="format-detection" content="telephone=no">
+
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    (function () {
+      try {
+        var prefs = JSON.parse(localStorage.getItem("skylite.prefs") || "{}");
+        var theme = prefs.theme;
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+      } catch (error) {
+        /* localStorage may be unavailable. */
+      }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-sky="partly-day">
+  <a class="skip-link" href="#main" data-i18n="skipToContent">跳到主要内容</a>
+
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="SkyLite">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <circle cx="40" cy="23" r="11" fill="#fbbf24"/>
+          <g fill="#e2e8f0">
+            <circle cx="24" cy="41" r="10"/>
+            <circle cx="35" cy="36" r="13"/>
+            <circle cx="45" cy="43" r="8"/>
+            <rect x="17" y="41" width="34" height="11" rx="5.5"/>
+          </g>
+        </svg>
+        <span class="brand-name">SkyLite</span>
+        <span class="brand-tag" data-i18n="tagline">轻量开源天气</span>
+      </a>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn install-btn" id="installBtn" hidden>
+          <span class="icon" id="installIcon" aria-hidden="true"></span>
+          <span class="install-label" data-i18n="install">安装</span>
+        </button>
+        <button type="button" class="icon-btn" id="locateBtn" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
+          <span class="icon" id="locateIcon" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="icon-btn text-btn" id="unitBtn" aria-label="°C" title="°C">°C</button>
+        <button type="button" class="icon-btn" id="themeBtn">
+          <span class="icon" id="themeIcon" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="icon-btn text-btn" id="langBtn" aria-label="Switch to English" title="Switch to English">EN</button>
+      </div>
+    </header>
+
+    <div class="search-wrap">
+      <form class="search-form" id="searchForm" role="search" novalidate>
+        <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="searchResults"
+          aria-autocomplete="list"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          data-i18n-placeholder="searchPlaceholder"
+          data-i18n-aria-label="searchLabel"
+          placeholder="搜索城市，例如：南宁">
+        <span class="search-spinner" id="searchSpinner" hidden aria-hidden="true"></span>
+      </form>
+      <ul class="search-results" id="searchResults" role="listbox" aria-label="搜索结果" hidden></ul>
+    </div>
+
+    <nav class="city-bar" aria-label="已保存的城市">
+      <div class="city-tabs" id="cityTabs"></div>
+    </nav>
+
+    <main id="main">
+      <p class="sr-only" id="liveStatus" aria-live="polite"></p>
+
+      <div class="skeleton" id="skeleton" hidden aria-hidden="true">
+        <div class="sk sk-hero"></div>
+        <div class="sk sk-row"></div>
+        <div class="sk sk-panel"></div>
+        <div class="sk sk-panel"></div>
+      </div>
+
+      <section class="weather" id="weather" hidden>
+        <section class="current-card">
+          <div class="current-head">
+            <div class="current-place">
+              <h1 id="cityName">--</h1>
+              <p class="city-sub" id="citySub"></p>
+              <p class="local-time" id="localTime"></p>
+            </div>
+            <div class="current-icon" id="currentIcon" aria-hidden="true"></div>
+          </div>
+
+          <div class="current-main">
+            <div class="temp">
+              <span id="currentTemp">--</span><span class="temp-unit" id="currentUnit">°C</span>
+            </div>
+            <div class="current-meta">
+              <p class="condition" id="condition">--</p>
+              <p class="muted" id="feelsLike"></p>
+              <p class="muted" id="highLow"></p>
+            </div>
+          </div>
+
+          <p class="updated" id="updatedAt"></p>
+        </section>
+
+        <section class="panel hourly-panel">
+          <div class="panel-head">
+            <h2 data-i18n="hourly">逐小时预报</h2>
+          </div>
+          <div class="hourly" id="hourly"></div>
+        </section>
+
+        <section class="panel daily-panel">
+          <div class="panel-head">
+            <h2 data-i18n="daily">7 天预报</h2>
+          </div>
+          <div class="daily" id="daily"></div>
+        </section>
+
+        <section class="panel details-panel">
+          <div class="panel-head">
+            <h2 data-i18n="details">详细信息</h2>
+          </div>
+          <div class="details-grid" id="details"></div>
+        </section>
+      </section>
+
+      <section class="state-card empty-state" id="emptyState" hidden>
+        <div class="state-icon" id="emptyIcon" aria-hidden="true"></div>
+        <h2 data-i18n="emptyTitle">还没有添加城市</h2>
+        <p class="muted" data-i18n="emptyBody">搜索一个城市，或使用你的当前位置。</p>
+        <button type="button" class="primary-btn" id="emptyLocateBtn" data-i18n="useMyLocation">使用我的位置</button>
+      </section>
+
+      <section class="state-card error-state" id="errorState" hidden>
+        <div class="state-icon" id="errorIcon" aria-hidden="true"></div>
+        <h2 id="errorTitle" data-i18n="errorTitle">获取天气失败</h2>
+        <p class="muted" id="errorBody">请检查网络连接后重试。</p>
+        <button type="button" class="primary-btn" id="retryBtn" data-i18n="retry">重试</button>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        <span data-i18n="dataBy">天气数据来自</span>
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
+        <span aria-hidden="true">·</span>
+        <a href="./LICENSE" data-i18n="license">MIT 许可证</a>
+        <span aria-hidden="true">·</span>
+        <span data-i18n="openSource">开源项目</span>
+      </p>
+      <p class="footer-note" data-i18n="footerNote">所有天气数据仅供参考，不构成任何决策依据。</p>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">SkyLite 需要启用 JavaScript 才能显示天气。</div>
+  </noscript>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

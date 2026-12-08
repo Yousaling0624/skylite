@@ -1,0 +1,149 @@
+# SkyLite · 轻天气
+
+一个零构建、零运行时依赖的开源天气 PWA。使用原生 JavaScript、HTML 和 CSS 编写，可直接托管在 Cloudflare Pages 或 GitHub Pages 上。
+
+天气数据来自 [Open-Meteo](https://open-meteo.com/)，城市反查使用 [BigDataCloud](https://www.bigdatacloud.com/)。
+
+<p align="center">
+  <img src="./docs/screenshot-light.png" alt="SkyLite 桌面端浅色模式" width="68%">
+  <img src="./docs/screenshot-mobile-dark.png" alt="SkyLite 移动端深色模式" width="22%">
+</p>
+
+## 功能
+
+- **实时天气**：温度、体感、天气状况、最高/最低温
+- **逐小时预报**：未来 24 小时温度、天气图标、降水概率
+- **7 天预报**：每日天气、降水概率、温度区间条
+- **详细信息**：湿度、风、紫外线、气压、云量、降水量、日出日落
+- **多城市管理**：搜索、添加、删除、快速切换，保存在 `localStorage`
+- **定位**：浏览器定位自动获取当前城市，失败时自动回退
+- **中英双语**：界面与天气描述均可切换
+- **深色 / 浅色主题**：默认跟随系统，可手动切换并记住选择
+- **°C / °F**：温度、风速、降水单位同步转换
+- **PWA**：可安装到桌面/主屏幕，支持离线打开（应用壳 + 最近一次天气缓存）
+- **响应式**：手机、平板、桌面均可使用；支持安全区域（刘海屏）
+- **无追踪**：没有后端、没有分析脚本、没有 Cookie
+
+## 技术栈
+
+- 原生 JavaScript（ES Modules），无框架、无打包步骤
+- [Open-Meteo Forecast API](https://open-meteo.com/en/docs) 与 [Geocoding API](https://open-meteo.com/en/docs/geocoding-api)
+- [BigDataCloud Reverse Geocode](https://www.bigdatacloud.com/geocoding-apis/reverse-geocode-client)（无需 API key）
+- Service Worker + Web App Manifest
+- 内联 SVG 天气图标（不依赖 emoji 或图标库）
+
+## 本地运行
+
+由于使用了 ES Modules 和 Service Worker，不能直接双击 `index.html`，需要起一个本地静态服务器：
+
+```bash
+cd skylite
+python3 -m http.server 8080
+```
+
+然后打开 <http://localhost:8080>。
+
+> `localhost` 属于安全上下文，定位和 Service Worker 都可以正常测试。若使用其他域名，需要 HTTPS 才能注册 Service Worker。
+
+## 部署
+
+### GitHub Pages
+
+1. 把整个目录推送到 GitHub 仓库。
+2. 打开仓库 **Settings → Pages**。
+3. **Build and deployment → Source** 选择 **Deploy from a branch**。
+4. 分支选择 `main`，目录选择 `/ (root)`，保存。
+
+仓库已包含 `.nojekyll`，且所有资源都使用相对路径，因此部署在 `https://<用户名>.github.io/<仓库名>/` 这样的子路径下也能正常工作。
+
+### Cloudflare Pages
+
+1. 在 Cloudflare Dashboard 中进入 **Workers & Pages → Create → Pages**。
+2. 连接 Git 仓库，或直接上传 `skylite` 目录。
+3. 构建设置：
+   - **Framework preset**: `None`
+   - **Build command**: 留空
+   - **Build output directory**: `/`（仓库根目录）
+4. 保存并部署。
+
+Cloudflare Pages 自动提供 HTTPS，PWA 可以直接安装。
+
+### 更新 Service Worker
+
+修改静态资源后，请把 `sw.js` 顶部的 `VERSION` 加一（例如 `v1` → `v2`），否则已安装的用户可能继续使用旧缓存。
+
+## 项目结构
+
+```
+skylite/
+├── index.html              # 页面结构
+├── styles.css              # 设计系统、主题、响应式布局
+├── manifest.webmanifest    # PWA 清单
+├── sw.js                   # Service Worker（应用壳 + API 缓存）
+├── js/
+│   ├── app.js              # 状态、渲染、事件、初始化
+│   ├── api.js              # Open-Meteo / BigDataCloud 请求封装
+│   ├── i18n.js             # 中英文案与静态文本替换
+│   ├── icons.js            # 内联 SVG 图标
+│   ├── store.js            # localStorage 封装
+│   └── weather.js          # WMO 天气代码、风向、紫外线等级
+├── icons/                  # PWA / Apple Touch / favicon 图标
+├── docs/                   # README 截图
+├── tools/
+│   └── make_icons.py       # 用 Pillow 重新生成 PNG 图标
+├── LICENSE
+└── .nojekyll
+```
+
+## 自定义
+
+- **默认城市**：修改 `js/app.js` 中的 `DEFAULT_CITIES`。
+- **主题色 / 天空配色**：修改 `styles.css` 顶部的 CSS 变量与 `body[data-sky="..."]` 规则。
+- **自动刷新间隔**：修改 `js/app.js` 中的 `REFRESH_MS`（默认 10 分钟）。
+- **图标**：修改 `tools/make_icons.py` 后运行：
+
+  ```bash
+  python3 tools/make_icons.py
+  ```
+
+  需要安装 Pillow：`pip install Pillow`。
+
+- **数据源**：`js/api.js` 中集中定义了所有接口地址和参数。
+
+## 隐私
+
+SkyLite 没有后端服务，也不会收集任何用户数据：
+
+- 城市列表、语言、主题、单位等偏好只保存在浏览器 `localStorage` 中。
+- 只有在你点击定位或使用定位功能时，坐标才会发送给 Open-Meteo（获取天气）和 BigDataCloud（反查城市名）。
+- 城市搜索的关键词会发送给 Open-Meteo Geocoding API。
+
+## 数据来源与许可
+
+- **天气数据**：由 [Open-Meteo.com](https://open-meteo.com/) 提供，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。Open-Meteo 对非商业用途免费，商业用途需要订阅其付费计划。
+- **城市反查**：由 [BigDataCloud](https://www.bigdatacloud.com/) 提供。
+- **代码**：采用 [MIT License](./LICENSE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
+
+如果你部署或修改本项目，请保留页脚中的 Open-Meteo 署名链接。
+
+## English
+
+SkyLite is a tiny, dependency-free weather PWA written in vanilla JavaScript. It uses [Open-Meteo](https://open-meteo.com/) for forecasts and geocoding, and BigDataCloud for reverse geocoding. Features include current conditions, 24-hour and 7-day forecasts, multi-city management, geolocation, English/Chinese UI, dark mode, °C/°F units, offline support, and installability.
+
+Run locally:
+
+```bash
+python3 -m http.server 8080
+```
+
+Deploy the repository root as a static site on GitHub Pages or Cloudflare Pages. No build step is required. Bump `VERSION` in `sw.js` after changing static assets.
+
+Weather data by Open-Meteo is licensed under CC BY 4.0. The source code is MIT licensed.
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request。项目没有构建步骤，改完文件直接在本地服务器刷新即可。提交前请至少检查：
+
+- 浏览器控制台无报错
+- 搜索、定位、城市切换、语言/主题/单位切换正常
+- 修改静态资源后已更新 `sw.js` 的 `VERSION`

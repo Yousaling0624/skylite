@@ -1,0 +1,1299 @@
+/**
+ * SkyLite application entry point.
+ */
+
+import {
+  searchCities,
+  fetchForecast,
+  reverseGeocode,
+  getPosition,
+} from "./api.js";
+import { t, setLang, applyTranslations } from "./i18n.js";
+import { describeWeather, compassDirection, uvLevel } from "./weather.js";
+import { uiIcon, weatherIcon } from "./icons.js";
+import { store } from "./store.js";
+
+const REFRESH_MS = 10 * 60 * 1000;
+const SEARCH_DEBOUNCE_MS = 320;
+
+const DEFAULT_CITIES = {
+  zh: {
+    id: "g:1816670",
+    name: "北京",
+    admin1: "北京市",
+    country: "中国",
+    latitude: 39.9042,
+    longitude: 116.4074,
+  },
+  en: {
+    id: "g:5128581",
+    name: "New York",
+    admin1: "New York",
+    country: "United States",
+    latitude: 40.7128,
+    longitude: -74.006,
+  },
+};
+
+const state = {
+  cities: [],
+  activeId: null,
+  prefs: {
+    lang: "zh",
+    theme: "auto",
+    unit: "c",
+    autoLocated: false,
+  },
+  data: null,
+  dataCityId: null,
+  lastError: null,
+  lastFetchAt: 0,
+  loading: false,
+  forecastAbort: null,
+  searchAbort: null,
+  searchTimer: 0,
+  searchItems: [],
+  searchIndex: -1,
+  geoBusy: false,
+  installPrompt: null,
+  toastTimer: 0,
+  refreshTimer: 0,
+};
+
+const dom = {};
+const colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function $(selector) {
+  return document.querySelector(selector);
+}
+
+function cacheDom() {
+  Object.assign(dom, {
+    cityBar: $(".city-bar"),
+    cityTabs: $("#cityTabs"),
+    searchWrap: $(".search-wrap"),
+    searchForm: $("#searchForm"),
+    searchInput: $("#searchInput"),
+    searchResults: $("#searchResults"),
+    searchSpinner: $("#searchSpinner"),
+    searchIcon: $("#searchIcon"),
+    locateBtn: $("#locateBtn"),
+    locateIcon: $("#locateIcon"),
+    unitBtn: $("#unitBtn"),
+    themeBtn: $("#themeBtn"),
+    themeIcon: $("#themeIcon"),
+    langBtn: $("#langBtn"),
+    installBtn: $("#installBtn"),
+    installIcon: $("#installIcon"),
+    weather: $("#weather"),
+    skeleton: $("#skeleton"),
+    liveStatus: $("#liveStatus"),
+    emptyState: $("#emptyState"),
+    errorState: $("#errorState"),
+    errorTitle: $("#errorTitle"),
+    errorBody: $("#errorBody"),
+    retryBtn: $("#retryBtn"),
+    emptyLocateBtn: $("#emptyLocateBtn"),
+    emptyIcon: $("#emptyIcon"),
+    errorIcon: $("#errorIcon"),
+    toast: $("#toast"),
+    cityName: $("#cityName"),
+    citySub: $("#citySub"),
+    localTime: $("#localTime"),
+    currentIcon: $("#currentIcon"),
+    currentTemp: $("#currentTemp"),
+    currentUnit: $("#currentUnit"),
+    condition: $("#condition"),
+    feelsLike: $("#feelsLike"),
+    highLow: $("#highLow"),
+    updatedAt: $("#updatedAt"),
+    hourly: $("#hourly"),
+    daily: $("#daily"),
+    details: $("#details"),
+    themeColorMeta: $("#themeColorMeta"),
+  });
+}
+
+function setStaticIcons() {
+  dom.searchIcon.innerHTML = uiIcon("search", 20);
+  dom.locateIcon.innerHTML = uiIcon("locate", 20);
+  dom.installIcon.innerHTML = uiIcon("install", 18);
+  dom.emptyIcon.innerHTML = weatherIcon("partly-day", 64);
+  dom.errorIcon.innerHTML = uiIcon("alert", 64);
+  dom.themeIcon.innerHTML = uiIcon("moon", 20);
+}
+
+function detectLang() {
+  const languages = navigator.languages || [navigator.language || "zh"];
+  const primary = languages[0] || "zh";
+  return /^zh\b/i.test(primary) ? "zh" : "en";
+}
+
+function activeCity() {
+  return state.cities.find((city) => city.id === state.activeId) || null;
+}
+
+function rerenderCurrent() {
+  if (state.data && state.dataCityId === state.activeId) {
+    const city = activeCity();
+    if (city) renderWeather(city, state.data);
+  }
+}
+
+function persistPrefs() {
+  store.savePrefs(state.prefs);
+}
+
+function toast(message, type = "info") {
+  const el = dom.toast;
+  el.textContent = message;
+  el.dataset.type = type;
+  el.classList.add("is-visible");
+  clearTimeout(state.toastTimer);
+  state.toastTimer = window.setTimeout(() => {
+    el.classList.remove("is-visible");
+  }, 4200);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Preferences, language, theme, units                                        */
+/* -------------------------------------------------------------------------- */
+
+function loadInitialState() {
+  const saved = store.getPrefs();
+  const lang =
+    saved.lang === "zh" || saved.lang === "en" ? saved.lang : detectLang();
+  const theme = ["auto", "light", "dark"].includes(saved.theme)
+    ? saved.theme
+    : "auto";
+  const unit = saved.unit === "f" ? "f" : "c";
+
+  state.prefs = { ...saved, lang, theme, unit };
+  state.cities = store.getCities();
+  state.activeId = store.getActiveId();
+}
+
+function ensureCities() {
+  if (!state.cities.length) {
+    const fallback = DEFAULT_CITIES[state.prefs.lang] || DEFAULT_CITIES.zh;
+    state.cities = [{ ...fallback }];
+    state.activeId = state.cities[0].id;
+    store.saveCities(state.cities);
+    store.saveActiveId(state.activeId);
+  }
+
+  if (!state.cities.some((city) => city.id === state.activeId)) {
+    state.activeId = state.cities[0].id;
+    store.saveActiveId(state.activeId);
+  }
+}
+
+function applyLanguage(lang) {
+  state.prefs.lang = lang;
+  setLang(lang);
+  persistPrefs();
+
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = t("documentTitle");
+  applyTranslations();
+
+  dom.langBtn.textContent = lang === "zh" ? "EN" : "中";
+  dom.langBtn.setAttribute("aria-label", t("toggleLanguage"));
+  dom.langBtn.title = t("toggleLanguage");
+  dom.searchResults.setAttribute("aria-label", t("searchResultsLabel"));
+  if (dom.cityBar) dom.cityBar.setAttribute("aria-label", t("savedCities"));
+
+  if (dom.errorState && !dom.errorState.hidden) {
+    dom.errorTitle.textContent = navigator.onLine
+      ? t("errorTitle")
+      : t("offlineTitle");
+    dom.errorBody.textContent = errorMessage(state.lastError);
+    if (dom.liveStatus) {
+      dom.liveStatus.textContent = `${dom.errorTitle.textContent} ${dom.errorBody.textContent}`;
+    }
+  }
+
+  renderCityTabs();
+
+  if (state.data && state.dataCityId === state.activeId) {
+    const city = activeCity();
+    if (city) renderWeather(city, state.data);
+  }
+
+  if (state.searchItems.length && !dom.searchResults.hidden) {
+    renderSearchResults(state.searchItems);
+  }
+}
+
+function resolvedTheme() {
+  if (state.prefs.theme === "light" || state.prefs.theme === "dark") {
+    return state.prefs.theme;
+  }
+  return colorSchemeMedia.matches ? "dark" : "light";
+}
+
+function applyTheme() {
+  const theme = resolvedTheme();
+  document.documentElement.dataset.theme = theme;
+
+  dom.themeIcon.innerHTML = uiIcon(theme === "dark" ? "sun" : "moon", 20);
+  const label = t(theme === "dark" ? "themeLight" : "themeDark");
+  dom.themeBtn.setAttribute("aria-label", label);
+  dom.themeBtn.title = label;
+
+  if (dom.themeColorMeta) {
+    dom.themeColorMeta.content = theme === "dark" ? "#0b1220" : "#0ea5e9";
+  }
+}
+
+function updateUnitButton() {
+  const label = state.prefs.unit === "f" ? "°F" : "°C";
+  dom.unitBtn.textContent = label;
+  dom.unitBtn.setAttribute("aria-label", label);
+  dom.unitBtn.title = label;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Formatting                                                                 */
+/* -------------------------------------------------------------------------- */
+
+function tempValue(celsius) {
+  if (!Number.isFinite(celsius)) return NaN;
+  return state.prefs.unit === "f" ? (celsius * 9) / 5 + 32 : celsius;
+}
+
+function formatTemp(celsius) {
+  const value = tempValue(celsius);
+  return Number.isFinite(value) ? String(Math.round(value)) : "--";
+}
+
+function tempUnit() {
+  return state.prefs.unit === "f" ? "°F" : "°C";
+}
+
+function formatWind(kmh) {
+  if (!Number.isFinite(kmh)) return "--";
+  const value = state.prefs.unit === "f" ? kmh * 0.621371 : kmh;
+  return `${Math.round(value)} ${state.prefs.unit === "f" ? "mph" : "km/h"}`;
+}
+
+function formatPrecip(mm) {
+  if (!Number.isFinite(mm)) return "--";
+  if (state.prefs.unit === "f") return `${(mm / 25.4).toFixed(2)} in`;
+  return `${mm.toFixed(1)} mm`;
+}
+
+function formatTime(epochSeconds, timeZone, options) {
+  if (!Number.isFinite(epochSeconds)) return "--";
+  const locale = state.prefs.lang === "en" ? "en-US" : "zh-CN";
+  const base = { ...options };
+  if (timeZone) base.timeZone = timeZone;
+
+  try {
+    return new Intl.DateTimeFormat(locale, base).format(
+      new Date(epochSeconds * 1000)
+    );
+  } catch {
+    const { timeZone: _ignored, ...withoutZone } = base;
+    return new Intl.DateTimeFormat(locale, withoutZone).format(
+      new Date(epochSeconds * 1000)
+    );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Rendering                                                                  */
+/* -------------------------------------------------------------------------- */
+
+function showOnly(target) {
+  [dom.weather, dom.skeleton, dom.emptyState, dom.errorState].forEach((el) => {
+    if (el) el.hidden = el !== target;
+  });
+}
+
+function showLoading() {
+  showOnly(dom.skeleton);
+  document.body.dataset.sky = "partly-day";
+  if (dom.liveStatus) dom.liveStatus.textContent = t("loading");
+}
+
+function showWeather() {
+  showOnly(dom.weather);
+}
+
+function showEmpty() {
+  showOnly(dom.emptyState);
+  document.body.dataset.sky = "partly-day";
+  if (dom.liveStatus) dom.liveStatus.textContent = t("emptyTitle");
+}
+
+function showError(error) {
+  state.lastError = error || null;
+  showOnly(dom.errorState);
+  dom.errorTitle.textContent = navigator.onLine
+    ? t("errorTitle")
+    : t("offlineTitle");
+  dom.errorBody.textContent = errorMessage(error);
+  document.body.dataset.sky = "cloudy";
+  if (dom.liveStatus) {
+    dom.liveStatus.textContent = `${dom.errorTitle.textContent} ${dom.errorBody.textContent}`;
+  }
+}
+
+function errorMessage(error) {
+  if (error && (error.status === 429 || error.kind === "rate-limit")) {
+    return t("errorRateLimit");
+  }
+  return t("errorBody");
+}
+
+function renderCityTabs() {
+  const wrap = dom.cityTabs;
+  wrap.replaceChildren();
+
+  if (!state.cities.length) {
+    if (dom.cityBar) dom.cityBar.hidden = true;
+    return;
+  }
+  if (dom.cityBar) dom.cityBar.hidden = false;
+
+  const fragment = document.createDocumentFragment();
+
+  state.cities.forEach((city) => {
+    const active = city.id === state.activeId;
+    const tab = document.createElement("div");
+    tab.className = `city-tab${active ? " is-active" : ""}`;
+
+    const main = document.createElement("button");
+    main.type = "button";
+    main.className = "city-tab-main";
+    main.textContent = city.name;
+    main.title = [city.admin1, city.country].filter(Boolean).join(" · ");
+    main.setAttribute("aria-current", active ? "true" : "false");
+    main.addEventListener("click", () => selectCity(city.id));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "city-tab-remove";
+    remove.innerHTML = uiIcon("close", 13);
+    remove.setAttribute("aria-label", t("removeCity", { name: city.name }));
+    remove.title = t("removeCity", { name: city.name });
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      removeCity(city.id);
+    });
+
+    tab.append(main, remove);
+    fragment.append(tab);
+  });
+
+  wrap.append(fragment);
+}
+
+function renderWeather(city, data) {
+  const current = data.current;
+  const daily = data.daily;
+  const lang = state.prefs.lang;
+  const info = describeWeather(
+    current.weather_code,
+    current.is_day === 1,
+    lang
+  );
+
+  document.body.dataset.sky = info.sky;
+
+  dom.cityName.textContent = city.name;
+  dom.citySub.textContent = [city.admin1, city.country]
+    .filter(Boolean)
+    .join(" · ");
+
+  dom.localTime.textContent = formatTime(current.time, data.timezone, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  dom.currentIcon.innerHTML = weatherIcon(info.icon, 128);
+  dom.currentTemp.textContent = formatTemp(current.temperature_2m);
+  dom.currentUnit.textContent = tempUnit();
+  dom.condition.textContent = info.label;
+
+  dom.feelsLike.textContent = t("feelsLike", {
+    temp: `${formatTemp(current.apparent_temperature)}°`,
+  });
+  dom.highLow.textContent = t("highLow", {
+    max: formatTemp(daily.temperature_2m_max?.[0]),
+    min: formatTemp(daily.temperature_2m_min?.[0]),
+  });
+  const updatedLabel = t("updated", {
+    time: formatTime(current.time, data.timezone, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: lang === "en",
+    }),
+  });
+  dom.updatedAt.textContent = navigator.onLine
+    ? updatedLabel
+    : `${updatedLabel} · ${t("offlineBadge")}`;
+
+  if (dom.liveStatus) {
+    dom.liveStatus.textContent = t("liveWeather", {
+      city: city.name,
+      condition: info.label,
+      temp: formatTemp(current.temperature_2m),
+    });
+  }
+
+  renderHourly(data);
+  renderDaily(data);
+  renderDetails(data);
+}
+
+function renderHourly(data) {
+  const hourly = data.hourly;
+  const wrap = dom.hourly;
+  wrap.replaceChildren();
+  if (!hourly || !Array.isArray(hourly.time)) return;
+
+  const lang = state.prefs.lang;
+  let start = hourly.time.findIndex(
+    (time) => time >= data.current.time - 1800
+  );
+  if (start < 0) start = 0;
+
+  const end = Math.min(start + 24, hourly.time.length);
+  const fragment = document.createDocumentFragment();
+
+  for (let index = start; index < end; index += 1) {
+    const info = describeWeather(
+      hourly.weather_code[index],
+      hourly.is_day[index] === 1,
+      lang
+    );
+
+    const item = document.createElement("div");
+    item.className = `hour-item${index === start ? " is-now" : ""}`;
+
+    const timeLabel =
+      index === start
+        ? t("now")
+        : formatTime(hourly.time[index], data.timezone, {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: lang === "en",
+          });
+    const tempLabel = `${formatTemp(hourly.temperature_2m[index])}°`;
+    item.title = `${timeLabel} · ${info.label} · ${tempLabel}`;
+
+    const time = document.createElement("span");
+    time.className = "hour-time";
+    time.textContent = timeLabel;
+
+    const icon = document.createElement("span");
+    icon.className = "hour-icon";
+    icon.innerHTML = weatherIcon(info.icon, 34);
+
+    const temp = document.createElement("span");
+    temp.className = "hour-temp";
+    temp.textContent = tempLabel;
+
+    const pop = document.createElement("span");
+    pop.className = "hour-pop";
+    const probability = hourly.precipitation_probability?.[index];
+    if (Number.isFinite(probability) && probability >= 10) {
+      pop.textContent = `${Math.round(probability)}%`;
+    } else {
+      pop.textContent = "0%";
+      pop.classList.add("is-empty");
+    }
+
+    item.append(time, icon, temp, pop);
+    fragment.append(item);
+  }
+
+  wrap.append(fragment);
+}
+
+function renderDaily(data) {
+  const daily = data.daily;
+  const wrap = dom.daily;
+  wrap.replaceChildren();
+  if (!daily || !Array.isArray(daily.time)) return;
+
+  const lang = state.prefs.lang;
+  const mins = daily.temperature_2m_min || [];
+  const maxs = daily.temperature_2m_max || [];
+  const validMins = mins.filter((value) => Number.isFinite(value));
+  const validMaxs = maxs.filter((value) => Number.isFinite(value));
+
+  const weekMin = validMins.length ? Math.min(...validMins) : 0;
+  const weekMax = validMaxs.length ? Math.max(...validMaxs) : 1;
+  const span = Math.max(weekMax - weekMin, 1);
+
+  const fragment = document.createDocumentFragment();
+
+  daily.time.forEach((epoch, index) => {
+    const info = describeWeather(daily.weather_code[index], true, lang);
+    const row = document.createElement("div");
+    row.className = "day-row";
+
+    const name = document.createElement("span");
+    name.className = "day-name";
+    if (index === 0) name.textContent = t("today");
+    else if (index === 1) name.textContent = t("tomorrow");
+    else name.textContent = formatTime(epoch, data.timezone, { weekday: "short" });
+
+    const icon = document.createElement("span");
+    icon.className = "day-icon";
+    icon.innerHTML = weatherIcon(info.icon, 34);
+
+    const pop = document.createElement("span");
+    pop.className = "day-pop";
+    const probability = daily.precipitation_probability_max?.[index];
+    if (Number.isFinite(probability) && probability >= 10) {
+      pop.innerHTML = uiIcon("drop", 12);
+      const popText = document.createElement("span");
+      popText.textContent = `${Math.round(probability)}%`;
+      pop.append(popText);
+    }
+
+    const bar = document.createElement("div");
+    bar.className = "day-bar";
+    const fill = document.createElement("div");
+    fill.className = "day-bar-fill";
+
+    const min = Number.isFinite(mins[index]) ? mins[index] : weekMin;
+    const max = Number.isFinite(maxs[index]) ? maxs[index] : weekMax;
+    fill.style.left = `${((min - weekMin) / span) * 100}%`;
+    fill.style.width = `${Math.max(((max - min) / span) * 100, 6)}%`;
+    bar.append(fill);
+
+    const temps = document.createElement("span");
+    temps.className = "day-temps";
+    const minEl = document.createElement("span");
+    minEl.className = "min";
+    minEl.textContent = `${formatTemp(min)}°`;
+    const maxEl = document.createElement("span");
+    maxEl.className = "max";
+    maxEl.textContent = `${formatTemp(max)}°`;
+    temps.append(minEl, maxEl);
+
+    row.title = `${name.textContent} · ${info.label}`;
+    row.append(name, icon, pop, bar, temps);
+    fragment.append(row);
+  });
+
+  wrap.append(fragment);
+}
+
+function renderDetails(data) {
+  const current = data.current;
+  const daily = data.daily;
+  const lang = state.prefs.lang;
+  const uv = daily.uv_index_max?.[0];
+
+  const items = [
+    {
+      icon: "humidity",
+      label: t("humidity"),
+      value: Number.isFinite(current.relative_humidity_2m)
+        ? `${Math.round(current.relative_humidity_2m)}%`
+        : "--",
+    },
+    {
+      icon: "wind",
+      label: t("wind"),
+      value: formatWind(current.wind_speed_10m),
+      sub: compassDirection(current.wind_direction_10m, lang),
+    },
+    {
+      icon: "uv",
+      label: t("uvIndex"),
+      value: Number.isFinite(uv) ? uv.toFixed(1) : "--",
+      sub: uvLevel(uv, lang),
+    },
+    {
+      icon: "pressure",
+      label: t("pressure"),
+      value: Number.isFinite(current.pressure_msl)
+        ? `${Math.round(current.pressure_msl)} hPa`
+        : "--",
+    },
+    {
+      icon: "cloud",
+      label: t("cloudCover"),
+      value: Number.isFinite(current.cloud_cover)
+        ? `${Math.round(current.cloud_cover)}%`
+        : "--",
+    },
+    {
+      icon: "drop",
+      label: t("precipitation"),
+      value: formatPrecip(daily.precipitation_sum?.[0]),
+    },
+    {
+      icon: "sunrise",
+      label: t("sunrise"),
+      value: formatTime(daily.sunrise?.[0], data.timezone, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: lang === "en",
+      }),
+    },
+    {
+      icon: "sunset",
+      label: t("sunset"),
+      value: formatTime(daily.sunset?.[0], data.timezone, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: lang === "en",
+      }),
+    },
+  ];
+
+  const fragment = document.createDocumentFragment();
+
+  items.forEach((item) => {
+    const tile = document.createElement("div");
+    tile.className = "detail";
+
+    const head = document.createElement("div");
+    head.className = "detail-head";
+    const icon = document.createElement("span");
+    icon.innerHTML = uiIcon(item.icon, 16);
+    const label = document.createElement("span");
+    label.textContent = item.label;
+    head.append(icon, label);
+
+    const value = document.createElement("div");
+    value.className = "detail-value";
+    value.textContent = item.value;
+
+    tile.append(head, value);
+
+    if (item.sub) {
+      const sub = document.createElement("div");
+      sub.className = "detail-sub";
+      sub.textContent = item.sub;
+      tile.append(sub);
+    }
+
+    fragment.append(tile);
+  });
+
+  dom.details.replaceChildren(fragment);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Weather loading                                                            */
+/* -------------------------------------------------------------------------- */
+
+async function loadWeather(city, { silent = false } = {}) {
+  if (!city) {
+    showEmpty();
+    return;
+  }
+
+  if (state.forecastAbort) state.forecastAbort.abort();
+  const controller = new AbortController();
+  state.forecastAbort = controller;
+  state.loading = true;
+
+  if (!silent) showLoading();
+
+  try {
+    const data = await fetchForecast(city, controller.signal);
+    if (controller.signal.aborted || state.activeId !== city.id) return;
+
+    state.data = data;
+    state.dataCityId = city.id;
+    state.lastFetchAt = Date.now();
+
+    renderWeather(city, data);
+    showWeather();
+
+    if (data.__cached || !navigator.onLine) {
+      toast(t("offlineToast"), "warn");
+    }
+  } catch (error) {
+    if (controller.signal.aborted || error?.kind === "abort") return;
+
+    if (silent && state.data && state.dataCityId === city.id) {
+      toast(errorMessage(error), "error");
+    } else {
+      showError(error);
+    }
+  } finally {
+    if (state.forecastAbort === controller) {
+      state.forecastAbort = null;
+      state.loading = false;
+    }
+  }
+}
+
+function selectCity(id) {
+  if (id === state.activeId) return;
+  const city = state.cities.find((item) => item.id === id);
+  if (!city) return;
+
+  state.activeId = id;
+  store.saveActiveId(id);
+  renderCityTabs();
+  loadWeather(city);
+}
+
+function samePlace(a, b) {
+  return (
+    Math.abs(a.latitude - b.latitude) < 0.02 &&
+    Math.abs(a.longitude - b.longitude) < 0.02
+  );
+}
+
+function addCity(city) {
+  if (
+    !city ||
+    !Number.isFinite(city.latitude) ||
+    !Number.isFinite(city.longitude)
+  ) {
+    return;
+  }
+
+  const existing = state.cities.find(
+    (item) => item.id === city.id || samePlace(item, city)
+  );
+
+  if (existing) {
+    state.activeId = existing.id;
+    store.saveActiveId(existing.id);
+    renderCityTabs();
+    loadWeather(existing);
+    return;
+  }
+
+  state.cities.push(city);
+  store.saveCities(state.cities);
+  state.activeId = city.id;
+  store.saveActiveId(city.id);
+  renderCityTabs();
+  loadWeather(city);
+}
+
+function removeCity(id) {
+  const index = state.cities.findIndex((city) => city.id === id);
+  if (index < 0) return;
+
+  state.cities.splice(index, 1);
+  store.saveCities(state.cities);
+
+  if (state.activeId === id) {
+    const next =
+      state.cities[Math.min(index, state.cities.length - 1)] || null;
+    state.activeId = next ? next.id : null;
+    store.saveActiveId(state.activeId);
+
+    if (next) {
+      loadWeather(next);
+    } else {
+      state.data = null;
+      state.dataCityId = null;
+      showEmpty();
+    }
+  }
+
+  renderCityTabs();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Geolocation                                                                */
+/* -------------------------------------------------------------------------- */
+
+function setLocateBusy(busy) {
+  dom.locateBtn.disabled = busy;
+  dom.locateBtn.setAttribute("aria-busy", busy ? "true" : "false");
+  dom.locateIcon.innerHTML = busy
+    ? '<span class="search-spinner" aria-hidden="true"></span>'
+    : uiIcon("locate", 20);
+}
+
+async function locate({ silent = false } = {}) {
+  if (state.geoBusy) return;
+
+  state.geoBusy = true;
+  setLocateBusy(true);
+
+  try {
+    const position = await getPosition();
+
+    let info = store.getGeoCache(
+      state.prefs.lang,
+      position.latitude,
+      position.longitude
+    );
+
+    if (!info) {
+      info = await reverseGeocode(
+        position.latitude,
+        position.longitude,
+        state.prefs.lang
+      );
+      if (info) {
+        store.saveGeoCache(
+          state.prefs.lang,
+          position.latitude,
+          position.longitude,
+          info
+        );
+      }
+    }
+
+    const city = {
+      id: "loc",
+      name: info?.name || t("currentLocation"),
+      admin1: info?.admin1 || "",
+      country: info?.country || "",
+      latitude: position.latitude,
+      longitude: position.longitude,
+      isCurrent: true,
+    };
+
+    const index = state.cities.findIndex((item) => item.id === "loc");
+    if (index >= 0) state.cities[index] = city;
+    else state.cities.push(city);
+
+    store.saveCities(state.cities);
+    state.activeId = "loc";
+    store.saveActiveId("loc");
+    renderCityTabs();
+
+    await loadWeather(city);
+    if (!silent) toast(t("located"));
+  } catch (error) {
+    const key =
+      error?.kind === "geo-denied"
+        ? "geoDenied"
+        : error?.kind === "geo-timeout"
+          ? "geoTimeout"
+          : error?.kind === "geo-unsupported"
+            ? "geoNotSupported"
+            : "geoUnavailable";
+    toast(t(key), "error");
+  } finally {
+    state.geoBusy = false;
+    setLocateBusy(false);
+  }
+}
+
+async function maybeAutoLocate() {
+  if (state.prefs.autoLocated) return;
+
+  state.prefs.autoLocated = true;
+  persistPrefs();
+
+  if (!navigator.permissions || !navigator.permissions.query) return;
+
+  try {
+    const status = await navigator.permissions.query({ name: "geolocation" });
+    if (status.state === "granted") {
+      locate({ silent: true });
+    }
+  } catch {
+    /* Permissions API not supported for geolocation. */
+  }
+}
+
+async function refreshCurrentLocationName() {
+  const city = state.cities.find((item) => item.id === "loc");
+  if (!city) return;
+
+  let info = store.getGeoCache(
+    state.prefs.lang,
+    city.latitude,
+    city.longitude
+  );
+
+  if (!info) {
+    info = await reverseGeocode(
+      city.latitude,
+      city.longitude,
+      state.prefs.lang
+    );
+    if (info) {
+      store.saveGeoCache(
+        state.prefs.lang,
+        city.latitude,
+        city.longitude,
+        info
+      );
+    }
+  }
+
+  if (!info) return;
+
+  city.name = info.name;
+  city.admin1 = info.admin1;
+  city.country = info.country;
+  store.saveCities(state.cities);
+
+  renderCityTabs();
+  if (state.activeId === "loc" && state.data) {
+    renderWeather(city, state.data);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Search                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function closeSearch() {
+  dom.searchResults.hidden = true;
+  dom.searchInput.setAttribute("aria-expanded", "false");
+  dom.searchInput.removeAttribute("aria-activedescendant");
+  dom.searchSpinner.hidden = true;
+  state.searchIndex = -1;
+
+  if (state.searchAbort) {
+    state.searchAbort.abort();
+    state.searchAbort = null;
+  }
+}
+
+function updateActiveDescendant() {
+  if (state.searchIndex >= 0) {
+    dom.searchInput.setAttribute(
+      "aria-activedescendant",
+      `search-option-${state.searchIndex}`
+    );
+  } else {
+    dom.searchInput.removeAttribute("aria-activedescendant");
+  }
+}
+
+function renderSearchResults(items) {
+  const list = dom.searchResults;
+  list.replaceChildren();
+
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.className = "search-empty";
+    empty.textContent = t("noResults");
+    list.append(empty);
+  } else {
+    items.forEach((item, index) => {
+      const li = document.createElement("li");
+      li.className = `search-result${
+        index === state.searchIndex ? " is-active" : ""
+      }`;
+      li.id = `search-option-${index}`;
+      li.setAttribute("role", "option");
+      li.setAttribute(
+        "aria-selected",
+        index === state.searchIndex ? "true" : "false"
+      );
+
+      const name = document.createElement("span");
+      name.className = "sr-name";
+      name.textContent = item.name;
+
+      const meta = document.createElement("span");
+      meta.className = "sr-meta";
+      meta.textContent = [item.admin1, item.country]
+        .filter(Boolean)
+        .join(" · ");
+
+      li.append(name, meta);
+      li.addEventListener("mousedown", (event) => event.preventDefault());
+      li.addEventListener("click", () => chooseCity(item));
+      list.append(li);
+    });
+  }
+
+  list.hidden = false;
+  dom.searchInput.setAttribute("aria-expanded", "true");
+  updateActiveDescendant();
+}
+
+function renderSearchMessage(message) {
+  const list = dom.searchResults;
+  list.replaceChildren();
+  const item = document.createElement("li");
+  item.className = "search-empty";
+  item.textContent = message;
+  list.append(item);
+  list.hidden = false;
+  dom.searchInput.setAttribute("aria-expanded", "true");
+}
+
+function moveSearch(delta) {
+  if (dom.searchResults.hidden || !state.searchItems.length) return;
+  state.searchIndex =
+    (state.searchIndex + delta + state.searchItems.length) %
+    state.searchItems.length;
+  renderSearchResults(state.searchItems);
+}
+
+function chooseCity(item) {
+  addCity(item);
+  dom.searchInput.value = "";
+  closeSearch();
+  dom.searchInput.blur();
+}
+
+async function runSearch(query) {
+  if (state.searchAbort) state.searchAbort.abort();
+
+  const controller = new AbortController();
+  state.searchAbort = controller;
+  dom.searchSpinner.hidden = false;
+
+  try {
+    const items = await searchCities(
+      query,
+      state.prefs.lang,
+      controller.signal
+    );
+    if (controller.signal.aborted) return;
+
+    state.searchItems = items;
+    state.searchIndex = -1;
+    renderSearchResults(items);
+  } catch (error) {
+    if (controller.signal.aborted || error?.kind === "abort") return;
+    state.searchItems = [];
+    renderSearchMessage(t("searchError"));
+  } finally {
+    if (state.searchAbort === controller) {
+      state.searchAbort = null;
+      dom.searchSpinner.hidden = true;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Service worker & install                                                   */
+/* -------------------------------------------------------------------------- */
+
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+
+  const secure =
+    location.protocol === "https:" ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1";
+
+  if (!secure) return;
+
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((error) => {
+      console.warn("Service worker registration failed:", error);
+    });
+  });
+}
+
+function setupInstallPrompt() {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    state.installPrompt = event;
+    dom.installBtn.hidden = false;
+  });
+
+  dom.installBtn.addEventListener("click", async () => {
+    const prompt = state.installPrompt;
+    if (!prompt) return;
+
+    state.installPrompt = null;
+    dom.installBtn.hidden = true;
+    prompt.prompt();
+
+    try {
+      await prompt.userChoice;
+    } catch {
+      /* ignore */
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.installPrompt = null;
+    dom.installBtn.hidden = true;
+    toast(t("installSuccess"));
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Events                                                                     */
+/* -------------------------------------------------------------------------- */
+
+function bindEvents() {
+  dom.searchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(state.searchTimer);
+    const query = dom.searchInput.value.trim();
+    if (query.length >= 2) runSearch(query);
+  });
+
+  dom.searchInput.addEventListener("input", () => {
+    clearTimeout(state.searchTimer);
+    const query = dom.searchInput.value.trim();
+
+    if (query.length < 2) {
+      state.searchItems = [];
+      closeSearch();
+      return;
+    }
+
+    state.searchTimer = window.setTimeout(
+      () => runSearch(query),
+      SEARCH_DEBOUNCE_MS
+    );
+  });
+
+  dom.searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeSearch();
+      dom.searchInput.blur();
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveSearch(1);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveSearch(-1);
+      return;
+    }
+    if (event.key === "Enter" && state.searchIndex >= 0) {
+      const item = state.searchItems[state.searchIndex];
+      if (item) {
+        event.preventDefault();
+        chooseCity(item);
+      }
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (!event.target.closest(".search-wrap")) closeSearch();
+  });
+
+  dom.searchWrap.addEventListener("focusout", () => {
+    window.setTimeout(() => {
+      if (!dom.searchWrap.contains(document.activeElement)) closeSearch();
+    }, 120);
+  });
+
+  dom.locateBtn.addEventListener("click", () => locate());
+  dom.emptyLocateBtn.addEventListener("click", () => locate());
+
+  dom.retryBtn.addEventListener("click", () => {
+    const city = activeCity();
+    if (city) loadWeather(city);
+  });
+
+  dom.themeBtn.addEventListener("click", () => {
+    state.prefs.theme = resolvedTheme() === "dark" ? "light" : "dark";
+    persistPrefs();
+    applyTheme();
+  });
+
+  dom.langBtn.addEventListener("click", () => {
+    const next = state.prefs.lang === "zh" ? "en" : "zh";
+    applyLanguage(next);
+    applyTheme();
+    updateUnitButton();
+    refreshCurrentLocationName();
+
+    if (
+      !dom.searchResults.hidden &&
+      dom.searchInput.value.trim().length >= 2
+    ) {
+      runSearch(dom.searchInput.value.trim());
+    }
+  });
+
+  dom.unitBtn.addEventListener("click", () => {
+    state.prefs.unit = state.prefs.unit === "f" ? "c" : "f";
+    persistPrefs();
+    updateUnitButton();
+
+    if (state.data && state.dataCityId === state.activeId) {
+      const city = activeCity();
+      if (city) renderWeather(city, state.data);
+    }
+  });
+
+  colorSchemeMedia.addEventListener?.("change", () => {
+    if (state.prefs.theme === "auto") applyTheme();
+  });
+
+  window.addEventListener("online", () => {
+    rerenderCurrent();
+    const city = activeCity();
+    if (city) loadWeather(city, { silent: true });
+  });
+
+  window.addEventListener("offline", () => {
+    toast(t("offlineToast"), "warn");
+    rerenderCurrent();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    const city = activeCity();
+    if (city && Date.now() - state.lastFetchAt > REFRESH_MS) {
+      loadWeather(city, { silent: true });
+    }
+  });
+}
+
+function startRefreshLoop() {
+  clearInterval(state.refreshTimer);
+  state.refreshTimer = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    if (state.loading) return;
+
+    const city = activeCity();
+    if (!city) return;
+    if (Date.now() - state.lastFetchAt < REFRESH_MS - 1000) return;
+
+    loadWeather(city, { silent: true });
+  }, 60 * 1000);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Init                                                                       */
+/* -------------------------------------------------------------------------- */
+
+function init() {
+  cacheDom();
+  setStaticIcons();
+  loadInitialState();
+  ensureCities();
+
+  applyLanguage(state.prefs.lang);
+  applyTheme();
+  updateUnitButton();
+
+  bindEvents();
+  setupInstallPrompt();
+  registerServiceWorker();
+  startRefreshLoop();
+
+  renderCityTabs();
+
+  const city = activeCity();
+  if (city) loadWeather(city);
+  else showEmpty();
+
+  maybeAutoLocate();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init, { once: true });
+} else {
+  init();
+}

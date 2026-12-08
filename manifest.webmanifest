@@ -1,0 +1,36 @@
+{
+  "name": "SkyLite · 轻天气",
+  "short_name": "SkyLite",
+  "description": "SkyLite 是一个开源、轻量的天气 PWA，基于 Open-Meteo 提供实时天气、逐小时与 7 天预报。",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#eef4fb",
+  "theme_color": "#0ea5e9",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "categories": ["weather", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

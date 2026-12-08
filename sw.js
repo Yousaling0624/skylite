@@ -1,0 +1,152 @@
+/**
+ * SkyLite service worker.
+ * App shell: cache-first. Weather API: network-first with cached fallback.
+ * Bump VERSION whenever shell assets change.
+ */
+
+const VERSION = "v1";
+const SHELL_CACHE = `skylite-shell-${VERSION}`;
+const API_CACHE = `skylite-api-${VERSION}`;
+const API_CACHE_LIMIT = 60;
+
+const INDEX_URL = new URL("./index.html", self.location.href).href;
+
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./js/app.js",
+  "./js/api.js",
+  "./js/i18n.js",
+  "./js/weather.js",
+  "./js/icons.js",
+  "./js/store.js",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon.svg",
+];
+
+const API_HOSTS = new Set([
+  "api.open-meteo.com",
+  "geocoding-api.open-meteo.com",
+  "api.bigdatacloud.net",
+  "api-bdc.io",
+]);
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      await cache.addAll(SHELL_ASSETS);
+      await self.skipWaiting();
+    })()
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter(
+            (key) =>
+              key.startsWith("skylite-") &&
+              key !== SHELL_CACHE &&
+              key !== API_CACHE
+          )
+          .map((key) => caches.delete(key))
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+
+  if (request.mode === "navigate") {
+    event.respondWith(navigationHandler(request));
+    return;
+  }
+
+  if (API_HOSTS.has(url.hostname)) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+
+  if (url.origin === self.location.origin) {
+    event.respondWith(cacheFirst(request));
+  }
+});
+
+async function navigationHandler(request) {
+  try {
+    return await fetch(request);
+  } catch {
+    const cached = await caches.match(INDEX_URL);
+    return cached || Response.error();
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      try {
+        const cache = await caches.open(SHELL_CACHE);
+        await cache.put(request, response.clone());
+      } catch {
+        /* Cache writes are best-effort. */
+      }
+    }
+    return response;
+  } catch {
+    return Response.error();
+  }
+}
+
+async function networkFirst(request) {
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      try {
+        const cache = await caches.open(API_CACHE);
+        await cache.put(request, response.clone());
+        await trimCache(cache, API_CACHE_LIMIT);
+      } catch {
+        /* Cache writes are best-effort. */
+      }
+    }
+    return response;
+  } catch {
+    const cached = await caches.match(request);
+    if (!cached) throw new Error("Offline and no cached response");
+
+    const headers = new Headers(cached.headers);
+    headers.set("X-Skylite-Cached", "1");
+
+    return new Response(cached.body, {
+      status: cached.status,
+      statusText: cached.statusText,
+      headers,
+    });
+  }
+}
+
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+
+  const overflow = keys.slice(0, keys.length - maxEntries);
+  await Promise.all(overflow.map((key) => cache.delete(key)));
+}
