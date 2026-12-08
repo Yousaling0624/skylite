@@ -4,10 +4,16 @@
 
 import {
   searchCities,
-  fetchForecast,
   reverseGeocode,
   getPosition,
 } from "./api.js";
+import {
+  fetchWeather,
+  sourceName,
+  sourceAttribution,
+  normalizeQWeatherHost,
+  isValidQWeatherHost,
+} from "./sources.js";
 import { t, setLang, applyTranslations } from "./i18n.js";
 import { describeWeather, compassDirection, uvLevel } from "./weather.js";
 import { uiIcon, weatherIcon } from "./icons.js";
@@ -46,6 +52,8 @@ const state = {
   },
   data: null,
   dataCityId: null,
+  dataSource: null,
+  source: store.getSourceConfig(),
   lastError: null,
   lastFetchAt: 0,
   loading: false,
@@ -83,6 +91,24 @@ function cacheDom() {
     searchIcon: $("#searchIcon"),
     locateBtn: $("#locateBtn"),
     locateIcon: $("#locateIcon"),
+    settingsBtn: $("#settingsBtn"),
+    settingsIcon: $("#settingsIcon"),
+    settingsDialog: $("#settingsDialog"),
+    sourceForm: $("#sourceForm"),
+    settingsCloseBtn: $("#settingsCloseBtn"),
+    settingsCloseIcon: $("#settingsCloseIcon"),
+    settingsCancelBtn: $("#settingsCancelBtn"),
+    qweatherFields: $("#qweatherFields"),
+    qweatherHost: $("#qweatherHost"),
+    qweatherKey: $("#qweatherKey"),
+    caiyunFields: $("#caiyunFields"),
+    caiyunToken: $("#caiyunToken"),
+    googleFields: $("#googleFields"),
+    googleKey: $("#googleKey"),
+    sourceError: $("#sourceError"),
+    sourceLink: $("#sourceLink"),
+    sourceNote: $("#sourceNote"),
+    errorSettingsBtn: $("#errorSettingsBtn"),
     unitBtn: $("#unitBtn"),
     themeBtn: $("#themeBtn"),
     themeIcon: $("#themeIcon"),
@@ -121,6 +147,8 @@ function cacheDom() {
 function setStaticIcons() {
   dom.searchIcon.innerHTML = uiIcon("search", 20);
   dom.locateIcon.innerHTML = uiIcon("locate", 20);
+  dom.settingsIcon.innerHTML = uiIcon("settings", 20);
+  dom.settingsCloseIcon.innerHTML = uiIcon("close", 18);
   dom.installIcon.innerHTML = uiIcon("install", 18);
   dom.emptyIcon.innerHTML = weatherIcon("partly-day", 64);
   dom.errorIcon.innerHTML = uiIcon("alert", 64);
@@ -138,7 +166,11 @@ function activeCity() {
 }
 
 function rerenderCurrent() {
-  if (state.data && state.dataCityId === state.activeId) {
+  if (
+    state.data &&
+    state.dataCityId === state.activeId &&
+    state.dataSource === state.source.id
+  ) {
     const city = activeCity();
     if (city) renderWeather(city, state.data);
   }
@@ -173,6 +205,7 @@ function loadInitialState() {
   const unit = saved.unit === "f" ? "f" : "c";
 
   state.prefs = { ...saved, lang, theme, unit };
+  state.source = store.getSourceConfig();
   state.cities = store.getCities();
   state.activeId = store.getActiveId();
 }
@@ -208,18 +241,18 @@ function applyLanguage(lang) {
   if (dom.cityBar) dom.cityBar.setAttribute("aria-label", t("savedCities"));
 
   if (dom.errorState && !dom.errorState.hidden) {
-    dom.errorTitle.textContent = navigator.onLine
-      ? t("errorTitle")
-      : t("offlineTitle");
-    dom.errorBody.textContent = errorMessage(state.lastError);
-    if (dom.liveStatus) {
-      dom.liveStatus.textContent = `${dom.errorTitle.textContent} ${dom.errorBody.textContent}`;
-    }
+    renderErrorText(state.lastError);
   }
 
+  renderAttribution();
+  if (dom.sourceError && !dom.sourceError.hidden) showSourceError("");
   renderCityTabs();
 
-  if (state.data && state.dataCityId === state.activeId) {
+  if (
+    state.data &&
+    state.dataCityId === state.activeId &&
+    state.dataSource === state.source.id
+  ) {
     const city = activeCity();
     if (city) renderWeather(city, state.data);
   }
@@ -255,6 +288,20 @@ function updateUnitButton() {
   dom.unitBtn.textContent = label;
   dom.unitBtn.setAttribute("aria-label", label);
   dom.unitBtn.title = label;
+}
+
+function renderAttribution() {
+  if (!dom.sourceLink) return;
+  const attribution = sourceAttribution(
+    state.source.id,
+    state.prefs.lang
+  );
+  dom.sourceLink.textContent = attribution.text;
+  dom.sourceLink.href = attribution.url;
+  if (dom.sourceNote) {
+    dom.sourceNote.textContent = attribution.note;
+    dom.sourceNote.hidden = !attribution.note;
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -331,20 +378,39 @@ function showEmpty() {
   if (dom.liveStatus) dom.liveStatus.textContent = t("emptyTitle");
 }
 
-function showError(error) {
-  state.lastError = error || null;
-  showOnly(dom.errorState);
-  dom.errorTitle.textContent = navigator.onLine
-    ? t("errorTitle")
-    : t("offlineTitle");
+function isConfigError(error) {
+  return error?.kind === "config" || error?.kind === "auth";
+}
+
+function renderErrorText(error) {
+  const config = isConfigError(error);
+  dom.errorTitle.textContent = config
+    ? t("errorConfigTitle")
+    : navigator.onLine
+      ? t("errorTitle")
+      : t("offlineTitle");
   dom.errorBody.textContent = errorMessage(error);
-  document.body.dataset.sky = "cloudy";
+  if (dom.errorSettingsBtn) dom.errorSettingsBtn.hidden = !config;
   if (dom.liveStatus) {
     dom.liveStatus.textContent = `${dom.errorTitle.textContent} ${dom.errorBody.textContent}`;
   }
 }
 
+function showError(error) {
+  state.lastError = error || null;
+  showOnly(dom.errorState);
+  renderErrorText(error);
+  document.body.dataset.sky = "cloudy";
+}
+
 function errorMessage(error) {
+  if (error?.kind === "config") return t("errorConfig");
+  if (error?.kind === "auth") {
+    return state.source.id === "google"
+      ? t("errorGoogleAuth")
+      : t("errorAuth");
+  }
+  if (error?.kind === "source") return t("errorSource");
   if (error && (error.status === 429 || error.kind === "rate-limit")) {
     return t("errorRateLimit");
   }
@@ -461,7 +527,7 @@ function renderHourly(data) {
 
   const lang = state.prefs.lang;
   let start = hourly.time.findIndex(
-    (time) => time >= data.current.time - 1800
+    (time) => time >= data.current.time - 3600
   );
   if (start < 0) start = 0;
 
@@ -702,15 +768,28 @@ async function loadWeather(city, { silent = false } = {}) {
   const controller = new AbortController();
   state.forecastAbort = controller;
   state.loading = true;
+  const sourceId = state.source.id;
+  const sourceConfig = state.source;
 
   if (!silent) showLoading();
 
   try {
-    const data = await fetchForecast(city, controller.signal);
-    if (controller.signal.aborted || state.activeId !== city.id) return;
+    const data = await fetchWeather(city, {
+      source: sourceConfig,
+      lang: state.prefs.lang,
+      signal: controller.signal,
+    });
+    if (
+      controller.signal.aborted ||
+      state.activeId !== city.id ||
+      state.source.id !== sourceId
+    ) {
+      return;
+    }
 
     state.data = data;
     state.dataCityId = city.id;
+    state.dataSource = sourceId;
     state.lastFetchAt = Date.now();
 
     renderWeather(city, data);
@@ -800,6 +879,7 @@ function removeCity(id) {
     } else {
       state.data = null;
       state.dataCityId = null;
+      state.dataSource = null;
       showEmpty();
     }
   }
@@ -939,7 +1019,11 @@ async function refreshCurrentLocationName() {
   store.saveCities(state.cities);
 
   renderCityTabs();
-  if (state.activeId === "loc" && state.data) {
+  if (
+    state.activeId === "loc" &&
+    state.data &&
+    state.dataSource === state.source.id
+  ) {
     renderWeather(city, state.data);
   }
 }
@@ -1073,6 +1157,120 @@ async function runSearch(query) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Weather source settings                                                    */
+/* -------------------------------------------------------------------------- */
+
+function selectedSourceId() {
+  const checked = document.querySelector(
+    'input[name="weatherSource"]:checked'
+  );
+  return checked ? checked.value : "open-meteo";
+}
+
+function showSourceError(message) {
+  dom.sourceError.textContent = message;
+  dom.sourceError.hidden = !message;
+}
+
+function updateSourceFields() {
+  const id = selectedSourceId();
+  dom.qweatherFields.hidden = id !== "qweather";
+  dom.caiyunFields.hidden = id !== "caiyun";
+  dom.googleFields.hidden = id !== "google";
+  showSourceError("");
+}
+
+function populateSourceForm() {
+  const config = state.source;
+  document.querySelectorAll('input[name="weatherSource"]').forEach((input) => {
+    input.checked = input.value === config.id;
+  });
+  dom.qweatherHost.value = config.qweather.host;
+  dom.qweatherKey.value = config.qweather.key;
+  dom.caiyunToken.value = config.caiyun.token;
+  dom.googleKey.value = config.google.key;
+  updateSourceFields();
+}
+
+function openSettings() {
+  if (!dom.settingsDialog) return;
+  populateSourceForm();
+  if (typeof dom.settingsDialog.showModal === "function") {
+    if (!dom.settingsDialog.open) dom.settingsDialog.showModal();
+  } else {
+    dom.settingsDialog.setAttribute("open", "");
+  }
+}
+
+function closeSettings() {
+  if (!dom.settingsDialog) return;
+  if (typeof dom.settingsDialog.close === "function") {
+    dom.settingsDialog.close();
+  } else {
+    dom.settingsDialog.removeAttribute("open");
+  }
+}
+
+function validateSource(config) {
+  if (config.id === "qweather") {
+    if (!config.qweather.host) return t("sourceHostRequired");
+    if (!isValidQWeatherHost(config.qweather.host)) {
+      return t("sourceHostInvalid");
+    }
+    if (!config.qweather.key) return t("sourceKeyRequired");
+  } else if (config.id === "caiyun") {
+    if (!config.caiyun.token) return t("sourceTokenRequired");
+  } else if (config.id === "google") {
+    if (!config.google.key) return t("sourceKeyRequired");
+  }
+  return "";
+}
+
+function saveSourceForm(event) {
+  event.preventDefault();
+
+  const config = {
+    id: selectedSourceId(),
+    qweather: {
+      host: normalizeQWeatherHost(dom.qweatherHost.value),
+      key: dom.qweatherKey.value.trim(),
+    },
+    caiyun: { token: dom.caiyunToken.value.trim() },
+    google: { key: dom.googleKey.value.trim() },
+  };
+
+  const error = validateSource(config);
+  if (error) {
+    showSourceError(error);
+    return;
+  }
+
+  const changed = JSON.stringify(state.source) !== JSON.stringify(config);
+  store.saveSourceConfig(config);
+  state.source = config;
+  closeSettings();
+  renderAttribution();
+
+  if (!changed) return;
+
+  if (state.forecastAbort) state.forecastAbort.abort();
+  state.data = null;
+  state.dataCityId = null;
+  state.dataSource = null;
+  state.lastError = null;
+
+  const city = activeCity();
+  if (city) loadWeather(city);
+  else showEmpty();
+
+  toast(
+    t("sourceSaved", {
+      source: sourceName(config.id, state.prefs.lang),
+    })
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Service worker & install                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -1189,6 +1387,18 @@ function bindEvents() {
   dom.locateBtn.addEventListener("click", () => locate());
   dom.emptyLocateBtn.addEventListener("click", () => locate());
 
+  dom.settingsBtn.addEventListener("click", openSettings);
+  dom.errorSettingsBtn.addEventListener("click", openSettings);
+  dom.settingsCloseBtn.addEventListener("click", closeSettings);
+  dom.settingsCancelBtn.addEventListener("click", closeSettings);
+  dom.sourceForm.addEventListener("submit", saveSourceForm);
+  document.querySelectorAll('input[name="weatherSource"]').forEach((input) => {
+    input.addEventListener("change", updateSourceFields);
+  });
+  dom.settingsDialog.addEventListener("click", (event) => {
+    if (event.target === dom.settingsDialog) closeSettings();
+  });
+
   dom.retryBtn.addEventListener("click", () => {
     const city = activeCity();
     if (city) loadWeather(city);
@@ -1220,7 +1430,11 @@ function bindEvents() {
     persistPrefs();
     updateUnitButton();
 
-    if (state.data && state.dataCityId === state.activeId) {
+    if (
+      state.data &&
+      state.dataCityId === state.activeId &&
+      state.dataSource === state.source.id
+    ) {
       const city = activeCity();
       if (city) renderWeather(city, state.data);
     }
@@ -1277,6 +1491,7 @@ function init() {
   applyLanguage(state.prefs.lang);
   applyTheme();
   updateUnitButton();
+  renderAttribution();
 
   bindEvents();
   setupInstallPrompt();

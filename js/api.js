@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-async function fetchJSON(url, { timeout = 15000, signal } = {}) {
+export async function fetchJSON(url, { timeout = 15000, signal, headers } = {}) {
   const controller = new AbortController();
   let timedOut = false;
 
@@ -36,14 +36,20 @@ async function fetchJSON(url, { timeout = 15000, signal } = {}) {
   try {
     const response = await fetch(url, {
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...(headers || {}) },
       mode: "cors",
       credentials: "omit",
     });
 
     if (!response.ok) {
+      const kind =
+        response.status === 429
+          ? "rate-limit"
+          : response.status === 401 || response.status === 403
+            ? "auth"
+            : "http";
       throw new ApiError(`HTTP ${response.status}`, {
-        kind: response.status === 429 ? "rate-limit" : "http",
+        kind,
         status: response.status,
       });
     }

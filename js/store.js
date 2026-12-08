@@ -13,6 +13,19 @@ const PREF_DEFAULTS = {
   autoLocated: false,
 };
 
+const SOURCE_IDS = ["open-meteo", "qweather", "caiyun", "google"];
+
+const SOURCE_DEFAULTS = {
+  id: "open-meteo",
+  qweather: { host: "", key: "" },
+  caiyun: { token: "" },
+  google: { key: "" },
+};
+
+function cleanString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function read(key, fallback) {
   try {
     const raw = localStorage.getItem(PREFIX + key);
@@ -82,6 +95,33 @@ export const store = {
 
   saveActiveId(id) {
     write("activeId", typeof id === "string" ? id : null);
+  },
+
+  getSourceConfig() {
+    const saved = read("source", {});
+    const id = SOURCE_IDS.includes(saved?.id) ? saved.id : "open-meteo";
+    return {
+      id,
+      qweather: {
+        host: cleanString(saved?.qweather?.host),
+        key: cleanString(saved?.qweather?.key),
+      },
+      caiyun: { token: cleanString(saved?.caiyun?.token) },
+      google: { key: cleanString(saved?.google?.key) },
+    };
+  },
+
+  saveSourceConfig(config) {
+    const id = SOURCE_IDS.includes(config?.id) ? config.id : "open-meteo";
+    write("source", {
+      id,
+      qweather: {
+        host: cleanString(config?.qweather?.host),
+        key: cleanString(config?.qweather?.key),
+      },
+      caiyun: { token: cleanString(config?.caiyun?.token) },
+      google: { key: cleanString(config?.google?.key) },
+    });
   },
 
   getGeoCache(lang, latitude, longitude) {

@@ -4,7 +4,7 @@
  * Bump VERSION whenever shell assets change.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -17,6 +17,7 @@ const SHELL_ASSETS = [
   "./styles.css",
   "./js/app.js",
   "./js/api.js",
+  "./js/sources.js",
   "./js/i18n.js",
   "./js/weather.js",
   "./js/icons.js",
@@ -35,6 +36,24 @@ const API_HOSTS = new Set([
   "api.bigdatacloud.net",
   "api-bdc.io",
 ]);
+
+/*
+ * These hosts receive API keys or tokens. Let the browser fetch them directly
+ * so credentials never end up in the Cache Storage keys.
+ */
+const NO_CACHE_HOSTS = new Set([
+  "api.caiyunapp.com",
+  "weather.googleapis.com",
+  "devapi.qweather.com",
+  "api.qweather.com",
+  "geoapi.qweather.com",
+]);
+
+function isNoCacheHost(hostname) {
+  return (
+    NO_CACHE_HOSTS.has(hostname) || hostname.endsWith(".qweatherapi.com")
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -75,6 +94,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(navigationHandler(request));
     return;
   }
+
+  if (isNoCacheHost(url.hostname)) return;
 
   if (API_HOSTS.has(url.hostname)) {
     event.respondWith(networkFirst(request));

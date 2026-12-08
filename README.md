@@ -2,7 +2,7 @@
 
 一个零构建、零运行时依赖的开源天气 PWA。使用原生 JavaScript、HTML 和 CSS 编写，可直接托管在 Cloudflare Pages 或 GitHub Pages 上。
 
-天气数据来自 [Open-Meteo](https://open-meteo.com/)，城市反查使用 [BigDataCloud](https://www.bigdatacloud.com/)。
+天气数据默认来自 [Open-Meteo](https://open-meteo.com/)，也可以在设置中切换到 [和风天气](https://www.qweather.com/)、[彩云天气](https://www.caiyunapp.com/) 或 [Google Maps Platform Weather API](https://developers.google.com/maps/documentation/weather)。城市反查使用 [BigDataCloud](https://www.bigdatacloud.com/)。
 
 <p align="center">
   <img src="./docs/screenshot-light.png" alt="SkyLite 桌面端浅色模式" width="68%">
@@ -15,6 +15,7 @@
 - **逐小时预报**：未来 24 小时温度、天气图标、降水概率
 - **7 天预报**：每日天气、降水概率、温度区间条
 - **详细信息**：湿度、风、紫外线、气压、云量、降水量、日出日落
+- **多天气源**：Open-Meteo、和风天气、彩云天气、Google Weather API，可随时切换
 - **多城市管理**：搜索、添加、删除、快速切换，保存在 `localStorage`
 - **定位**：浏览器定位自动获取当前城市，失败时自动回退
 - **中英双语**：界面与天气描述均可切换
@@ -28,6 +29,7 @@
 
 - 原生 JavaScript（ES Modules），无框架、无打包步骤
 - [Open-Meteo Forecast API](https://open-meteo.com/en/docs) 与 [Geocoding API](https://open-meteo.com/en/docs/geocoding-api)
+- [和风天气 API](https://dev.qweather.com/)、[彩云天气 API](https://docs.caiyunapp.com/)、[Google Weather API](https://developers.google.com/maps/documentation/weather)（可选，需自备密钥）
 - [BigDataCloud Reverse Geocode](https://www.bigdatacloud.com/geocoding-apis/reverse-geocode-client)（无需 API key）
 - Service Worker + Web App Manifest
 - 内联 SVG 天气图标（不依赖 emoji 或图标库）
@@ -72,6 +74,23 @@ Cloudflare Pages 自动提供 HTTPS，PWA 可以直接安装。
 
 修改静态资源后，请把 `sw.js` 顶部的 `VERSION` 加一（例如 `v1` → `v2`），否则已安装的用户可能继续使用旧缓存。
 
+## 配置天气数据源
+
+点击顶栏的齿轮按钮，选择数据源并填写对应凭据。切换后会立即重新加载当前城市。
+
+| 数据源 | 需要填写 | 说明 |
+| --- | --- | --- |
+| Open-Meteo | 无 | 默认数据源，免费且无需注册 |
+| 和风天气 | API Host + API Key | API Host 在[控制台](https://console.qweather.com/) → 设置中查看，形如 `abcxyz.qweatherapi.com` |
+| 彩云天气 | API Token | 在[彩云控制台](https://dashboard.caiyunapp.com/)获取；浏览器端通过 JSONP 请求 |
+| Google 天气 | API Key | 在 Google Cloud 中启用 Weather API，并绑定有效的结算账户 |
+
+> **密钥安全**：API Key / Token 只保存在当前浏览器的 `localStorage` 中，不会上传到 SkyLite 的服务器。天气请求会从浏览器直接发往对应服务商，因此密钥会出现在该请求中。请使用权限受限、可随时撤销的密钥，不要在公共电脑上保存。
+>
+> 彩云天气在浏览器端通过 JSONP 加载数据，返回的脚本会在页面上下文中执行。如果你对此有顾虑，可以改用其他数据源，或自行部署一个代理后修改 `js/sources.js`。
+>
+> 和风天气、彩云天气和 Google Weather API 均为第三方付费/限额服务，请遵守各自的服务条款。Open-Meteo 默认数据源无需密钥，离线缓存也只对 Open-Meteo 生效。
+
 ## 项目结构
 
 ```
@@ -82,7 +101,8 @@ skylite/
 ├── sw.js                   # Service Worker（应用壳 + API 缓存）
 ├── js/
 │   ├── app.js              # 状态、渲染、事件、初始化
-│   ├── api.js              # Open-Meteo / BigDataCloud 请求封装
+│   ├── api.js              # 请求封装（Open-Meteo / BigDataCloud）
+│   ├── sources.js          # 天气源适配器与统一数据模型
 │   ├── i18n.js             # 中英文案与静态文本替换
 │   ├── icons.js            # 内联 SVG 图标
 │   ├── store.js            # localStorage 封装
@@ -109,27 +129,34 @@ skylite/
 
   需要安装 Pillow：`pip install Pillow`。
 
-- **数据源**：`js/api.js` 中集中定义了所有接口地址和参数。
+- **数据源**：`js/sources.js` 中集中定义了各天气源的请求、字段映射和 WMO 天气代码转换。
 
 ## 隐私
 
 SkyLite 没有后端服务，也不会收集任何用户数据：
 
 - 城市列表、语言、主题、单位等偏好只保存在浏览器 `localStorage` 中。
-- 只有在你点击定位或使用定位功能时，坐标才会发送给 Open-Meteo（获取天气）和 BigDataCloud（反查城市名）。
+- 天气数据源的 API Key / Token 也只保存在 `localStorage`，不会上传到 SkyLite 的服务器；请求会从浏览器直接发往你选择的服务商。
+- 只有在你点击定位或使用定位功能时，坐标才会发送给当前天气数据源（获取天气）和 BigDataCloud（反查城市名）。
 - 城市搜索的关键词会发送给 Open-Meteo Geocoding API。
+- 彩云天气在浏览器端使用 JSONP 加载数据；Google Weather API 的密钥会作为请求参数发送给 Google。
 
 ## 数据来源与许可
 
-- **天气数据**：由 [Open-Meteo.com](https://open-meteo.com/) 提供，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。Open-Meteo 对非商业用途免费，商业用途需要订阅其付费计划。
+- **Open-Meteo**：默认天气数据源，由 [Open-Meteo.com](https://open-meteo.com/) 提供，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。Open-Meteo 对非商业用途免费，商业用途需要订阅其付费计划。
+- **和风天气**：可选数据源，数据与接口由 [和风天气](https://www.qweather.com/) 提供，使用时需遵守其服务条款与配额限制。
+- **彩云天气**：可选数据源，数据与接口由 [彩云天气](https://www.caiyunapp.com/) 提供，使用时需遵守其服务条款与配额限制。
+- **Google Weather API**：可选数据源，数据与接口由 [Google Maps Platform](https://developers.google.com/maps/documentation/weather) 提供，使用时需遵守 Google Maps Platform 的服务条款，并自行承担相关费用。
 - **城市反查**：由 [BigDataCloud](https://www.bigdatacloud.com/) 提供。
 - **代码**：采用 [MIT License](./LICENSE)。第三方数据与服务的说明见 [NOTICE](./NOTICE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
 
-如果你部署或修改本项目，请保留页脚中的 Open-Meteo 署名链接。
+如果你部署或修改本项目，请保留页脚中的数据源署名链接。切换数据源后，页脚会自动更新为当前服务商。
 
 ## English
 
-SkyLite is a tiny, dependency-free weather PWA written in vanilla JavaScript. It uses [Open-Meteo](https://open-meteo.com/) for forecasts and geocoding, and BigDataCloud for reverse geocoding. Features include current conditions, 24-hour and 7-day forecasts, multi-city management, geolocation, English/Chinese UI, dark mode, °C/°F units, offline support, and installability.
+SkyLite is a tiny, dependency-free weather PWA written in vanilla JavaScript. It uses Open-Meteo by default and can switch to QWeather, Caiyun Weather, or the Google Maps Platform Weather API from the settings dialog. Features include current conditions, 24-hour and 7-day forecasts, multi-city management, geolocation, English/Chinese UI, dark mode, °C/°F units, offline support for Open-Meteo, and installability.
+
+API keys and tokens are stored only in the browser's `localStorage` and are sent directly to the selected provider. They are never uploaded to a SkyLite server.
 
 Run locally:
 
@@ -139,7 +166,7 @@ python3 -m http.server 8080
 
 Deploy the repository root as a static site on GitHub Pages or Cloudflare Pages. No build step is required. Bump `VERSION` in `sw.js` after changing static assets.
 
-Weather data by Open-Meteo is licensed under CC BY 4.0. The source code is MIT licensed.
+Open-Meteo data is licensed under CC BY 4.0. QWeather, Caiyun, and Google Weather data are subject to their respective providers' terms. The source code is MIT licensed.
 
 ## 贡献
 

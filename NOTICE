@@ -1,12 +1,24 @@
 SkyLite
 =======
 
-Weather data is provided by Open-Meteo (https://open-meteo.com/) and is
-licensed separately under CC BY 4.0
+Default weather data is provided by Open-Meteo (https://open-meteo.com/) and
+is licensed separately under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/).
 
-City search and reverse geocoding use Open-Meteo Geocoding and BigDataCloud
+Optional weather data sources:
+
+- QWeather (https://www.qweather.com/) — subject to QWeather's terms of service.
+- Caiyun Weather (https://www.caiyunapp.com/) — subject to Caiyun's terms of service.
+- Google Maps Platform Weather API
+  (https://developers.google.com/maps/documentation/weather) — subject to
+  Google Maps Platform terms and billing requirements.
+
+City search uses Open-Meteo Geocoding. Reverse geocoding uses BigDataCloud
 (https://www.bigdatacloud.com/).
+
+API keys and tokens entered in the app are stored only in the browser's
+localStorage and are sent directly to the selected provider. They are not
+uploaded to any SkyLite server.
 
 The MIT License in the LICENSE file applies to the source code of this
 project, not to weather data or other third-party content.
