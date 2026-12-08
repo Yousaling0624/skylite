@@ -4,7 +4,7 @@
  * Bump VERSION whenever shell assets change.
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
