@@ -47,6 +47,18 @@ python3 -m http.server 8080
 
 > `localhost` 属于安全上下文，定位和 Service Worker 都可以正常测试。若使用其他域名，需要 HTTPS 才能注册 Service Worker。
 
+## 开发与检查
+
+运行时依然是零依赖；以下工具只用于本地检查和 CI：
+
+```bash
+npm install
+npm test        # Vitest：数据源归一化、时间换算与天气映射
+npm run lint    # ESLint
+```
+
+推送或提交 PR 时，GitHub Actions 会自动运行 lint 和测试。
+
 ## 部署
 
 ### GitHub Pages
@@ -72,7 +84,15 @@ Cloudflare Pages 自动提供 HTTPS，PWA 可以直接安装。
 
 ### 更新 Service Worker
 
-修改静态资源后，请把 `sw.js` 顶部的 `VERSION` 加一（例如 `v1` → `v2`），否则已安装的用户可能继续使用旧缓存。
+应用壳使用 stale-while-revalidate：改完 CSS/JS 后，已安装用户会在下次访问时自动拿到新资源。页面检测到新的 Service Worker 时会弹出“新版本已就绪”的刷新提示。
+
+如果修改了 `sw.js` 本身，或需要强制淘汰旧缓存，请把顶部的 `VERSION` 加一（例如 `v5` → `v6`）。
+
+### 内容安全策略
+
+`index.html` 通过 `Content-Security-Policy` 把网络请求限制在白名单内。如果你使用不在 `*.qweatherapi.com` / `*.qweather.com` 下的和风天气 API Host，需要把该域名加入 `connect-src`；新增其他数据源时同理。
+
+`script-src` 中的 `'unsafe-inline'` 仅用于 `<head>` 里那段在首次绘制前恢复主题和语言的脚本。若你移除这段脚本，可以改用哈希并去掉 `'unsafe-inline'`；彩云天气的 JSONP 域名则单独列在 `script-src` 中。
 
 ## 配置天气数据源
 
@@ -109,8 +129,12 @@ skylite/
 │   └── weather.js          # WMO 天气代码、风向、紫外线等级
 ├── icons/                  # PWA / Apple Touch / favicon 图标
 ├── docs/                   # README 截图
+├── test/                   # Vitest 单元测试
 ├── tools/
 │   └── make_icons.py       # 用 Pillow 重新生成 PNG 图标
+├── .github/workflows/      # CI（lint + test）
+├── package.json            # 仅开发依赖与脚本
+├── eslint.config.js        # ESLint 配置
 ├── LICENSE
 ├── NOTICE                  # 第三方数据与服务说明
 └── .nojekyll
@@ -164,7 +188,7 @@ Run locally:
 python3 -m http.server 8080
 ```
 
-Deploy the repository root as a static site on GitHub Pages or Cloudflare Pages. No build step is required. Bump `VERSION` in `sw.js` after changing static assets.
+Deploy the repository root as a static site on GitHub Pages or Cloudflare Pages. No build step is required. Run `npm test` and `npm run lint` before contributing. Bump `VERSION` in `sw.js` after changing the service worker itself or when you need to evict old caches.
 
 Open-Meteo data is licensed under CC BY 4.0. QWeather, Caiyun, and Google Weather data are subject to their respective providers' terms. The source code is MIT licensed.
 
@@ -172,6 +196,7 @@ Open-Meteo data is licensed under CC BY 4.0. QWeather, Caiyun, and Google Weathe
 
 欢迎提交 Issue 和 Pull Request。项目没有构建步骤，改完文件直接在本地服务器刷新即可。提交前请至少检查：
 
+- `npm run lint` 与 `npm test` 通过
 - 浏览器控制台无报错
 - 搜索、定位、城市切换、语言/主题/单位切换正常
-- 修改静态资源后已更新 `sw.js` 的 `VERSION`
+- 修改 `sw.js` 后已更新 `VERSION`

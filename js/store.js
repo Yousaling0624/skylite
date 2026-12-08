@@ -15,13 +15,6 @@ const PREF_DEFAULTS = {
 
 const SOURCE_IDS = ["open-meteo", "qweather", "caiyun", "google"];
 
-const SOURCE_DEFAULTS = {
-  id: "open-meteo",
-  qweather: { host: "", key: "" },
-  caiyun: { token: "" },
-  google: { key: "" },
-};
-
 function cleanString(value) {
   return typeof value === "string" ? value.trim() : "";
 }

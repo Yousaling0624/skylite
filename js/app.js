@@ -183,15 +183,71 @@ function persistPrefs() {
   store.savePrefs(state.prefs);
 }
 
-function toast(message, type = "info") {
+function hideToast() {
+  dom.toast.querySelectorAll(".toast-action").forEach((action) => {
+    action.tabIndex = -1;
+  });
+  dom.toast.classList.remove("is-visible");
+}
+
+function toast(message, type = "info", { actionLabel, onAction, duration } = {}) {
   const el = dom.toast;
-  el.textContent = message;
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message;
+  el.replaceChildren(text);
+
+  if (actionLabel && onAction) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "toast-action";
+    action.textContent = actionLabel;
+    action.addEventListener("click", () => {
+      hideToast();
+      action.blur();
+      onAction();
+    });
+    el.append(action);
+  }
+
   el.dataset.type = type;
   el.classList.add("is-visible");
   clearTimeout(state.toastTimer);
-  state.toastTimer = window.setTimeout(() => {
-    el.classList.remove("is-visible");
-  }, 4200);
+  state.toastTimer = window.setTimeout(
+    hideToast,
+    duration || (actionLabel ? 9000 : 4200)
+  );
+}
+
+const preconnectedOrigins = new Set();
+
+function preconnect(origin) {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:") return;
+    const key = url.origin;
+    if (preconnectedOrigins.has(key)) return;
+    preconnectedOrigins.add(key);
+
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = key;
+    link.crossOrigin = "anonymous";
+    document.head.append(link);
+  } catch {
+    /* Ignore malformed origins. */
+  }
+}
+
+function preconnectSource(config) {
+  if (!config) return;
+  if (config.id === "qweather" && isValidQWeatherHost(config.qweather?.host)) {
+    preconnect(`https://${normalizeQWeatherHost(config.qweather.host)}`);
+  } else if (config.id === "caiyun") {
+    preconnect("https://api.caiyunapp.com");
+  } else if (config.id === "google") {
+    preconnect("https://weather.googleapis.com");
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -211,6 +267,7 @@ function loadInitialState() {
   state.source = store.getSourceConfig();
   state.cities = store.getCities();
   state.activeId = store.getActiveId();
+  preconnectSource(state.source);
 }
 
 function ensureCities() {
@@ -263,6 +320,8 @@ function applyLanguage(lang) {
   if (state.searchItems.length && !dom.searchResults.hidden) {
     renderSearchResults(state.searchItems);
   }
+
+  updateUnitButton();
 }
 
 function resolvedTheme() {
@@ -288,9 +347,12 @@ function applyTheme() {
 
 function updateUnitButton() {
   const label = state.prefs.unit === "f" ? "°F" : "°C";
+  const action = t(
+    state.prefs.unit === "f" ? "switchToCelsius" : "switchToFahrenheit"
+  );
   dom.unitBtn.textContent = label;
-  dom.unitBtn.setAttribute("aria-label", label);
-  dom.unitBtn.title = label;
+  dom.unitBtn.setAttribute("aria-label", action);
+  dom.unitBtn.title = action;
 }
 
 function toggleTheme() {
@@ -357,21 +419,35 @@ function formatPrecip(mm) {
   return `${mm.toFixed(1)} mm`;
 }
 
+const dateFormatters = new Map();
+
+function dateFormatter(locale, options) {
+  const key = `${locale}\u0000${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 function formatTime(epochSeconds, timeZone, options) {
   if (!Number.isFinite(epochSeconds)) return "--";
   const locale = state.prefs.lang === "en" ? "en-US" : "zh-CN";
+  const date = new Date(epochSeconds * 1000);
   const base = { ...options };
   if (timeZone) base.timeZone = timeZone;
 
   try {
-    return new Intl.DateTimeFormat(locale, base).format(
-      new Date(epochSeconds * 1000)
+    return dateFormatter(locale, base).format(date);
+  } catch (error) {
+    console.warn(
+      `Invalid time zone "${timeZone}", falling back to the local zone.`,
+      error
     );
-  } catch {
-    const { timeZone: _ignored, ...withoutZone } = base;
-    return new Intl.DateTimeFormat(locale, withoutZone).format(
-      new Date(epochSeconds * 1000)
-    );
+    const withoutZone = { ...base };
+    delete withoutZone.timeZone;
+    return dateFormatter(locale, withoutZone).format(date);
   }
 }
 
@@ -388,7 +464,6 @@ function showOnly(target) {
 function showLoading() {
   showOnly(dom.skeleton);
   document.body.dataset.sky = "partly-day";
-  if (dom.liveStatus) dom.liveStatus.textContent = t("loading");
 }
 
 function showWeather() {
@@ -469,6 +544,7 @@ function renderCityTabs() {
     const active = city.id === state.activeId;
     const tab = document.createElement("div");
     tab.className = `city-tab${active ? " is-active" : ""}`;
+    tab.dataset.cityId = city.id;
     tab.style.setProperty("--i", String(index));
 
     const main = document.createElement("button");
@@ -907,14 +983,46 @@ function addCity(city) {
   loadWeather(city);
 }
 
+function focusCityTab(cityId) {
+  if (!cityId) {
+    dom.searchInput.focus();
+    return;
+  }
+  const tab = [...dom.cityTabs.querySelectorAll(".city-tab")].find(
+    (item) => item.dataset.cityId === cityId
+  );
+  const target = tab?.querySelector(".city-tab-main") || dom.searchInput;
+  target.focus();
+}
+
+function undoRemoveCity(city, index, wasActive) {
+  if (state.cities.some((item) => item.id === city.id)) return;
+
+  state.cities.splice(Math.min(index, state.cities.length), 0, city);
+  store.saveCities(state.cities);
+
+  if (wasActive || !state.activeId) {
+    state.activeId = city.id;
+    store.saveActiveId(city.id);
+    renderCityTabs();
+    focusCityTab(city.id);
+    loadWeather(city);
+  } else {
+    renderCityTabs();
+    focusCityTab(city.id);
+  }
+}
+
 function removeCity(id) {
   const index = state.cities.findIndex((city) => city.id === id);
   if (index < 0) return;
 
-  state.cities.splice(index, 1);
+  const [removed] = state.cities.splice(index, 1);
+  const wasActive = state.activeId === id;
+  const hadFocus = dom.cityTabs.contains(document.activeElement);
   store.saveCities(state.cities);
 
-  if (state.activeId === id) {
+  if (wasActive) {
     const next =
       state.cities[Math.min(index, state.cities.length - 1)] || null;
     state.activeId = next ? next.id : null;
@@ -930,7 +1038,15 @@ function removeCity(id) {
     }
   }
 
+  const focusId =
+    state.cities[Math.min(index, state.cities.length - 1)]?.id || null;
   renderCityTabs();
+  if (hadFocus) focusCityTab(focusId);
+
+  toast(t("cityRemoved", { name: removed.name }), "info", {
+    actionLabel: t("undo"),
+    onAction: () => undoRemoveCity(removed, index, wasActive),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -950,6 +1066,7 @@ async function locate({ silent = false } = {}) {
 
   state.geoBusy = true;
   setLocateBusy(true);
+  preconnect("https://api.bigdatacloud.net");
 
   try {
     const position = await getPosition();
@@ -1109,6 +1226,9 @@ function renderSearchResults(items) {
   if (!items.length) {
     const empty = document.createElement("li");
     empty.className = "search-empty";
+    empty.setAttribute("role", "option");
+    empty.setAttribute("aria-disabled", "true");
+    empty.setAttribute("aria-selected", "false");
     empty.textContent = t("noResults");
     list.append(empty);
   } else {
@@ -1152,6 +1272,9 @@ function renderSearchMessage(message) {
   list.replaceChildren();
   const item = document.createElement("li");
   item.className = "search-empty";
+  item.setAttribute("role", "option");
+  item.setAttribute("aria-disabled", "true");
+  item.setAttribute("aria-selected", "false");
   item.textContent = message;
   list.append(item);
   list.hidden = false;
@@ -1295,6 +1418,7 @@ function saveSourceForm(event) {
   const changed = JSON.stringify(state.source) !== JSON.stringify(config);
   store.saveSourceConfig(config);
   state.source = config;
+  preconnectSource(config);
   closeSettings();
   renderAttribution();
 
@@ -1331,10 +1455,42 @@ function registerServiceWorker() {
 
   if (!secure) return;
 
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((error) => {
-      console.warn("Service worker registration failed:", error);
-    });
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((registration) => {
+        const offerUpdate = (worker) => {
+          toast(t("updateReady"), "info", {
+            actionLabel: t("refresh"),
+            onAction: () => worker.postMessage({ type: "SKIP_WAITING" }),
+          });
+        };
+
+        registration.addEventListener("updatefound", () => {
+          const worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (
+              worker.state === "installed" &&
+              navigator.serviceWorker.controller
+            ) {
+              offerUpdate(worker);
+            }
+          });
+        });
+      })
+      .catch((error) => {
+        console.warn("Service worker registration failed:", error);
+      });
   });
 }
 

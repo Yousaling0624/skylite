@@ -1,13 +1,17 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://api.caiyunapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://api.caiyunapp.com https://weather.googleapis.com https://*.qweatherapi.com https://*.qweather.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SkyLite · 轻天气</title>
-  <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API 数据源，提供实时天气、逐小时与 7 天预报。">
+  <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API，提供实时天气、逐小时与 7 天预报，可安装并离线查看最近数据。">
   <meta name="theme-color" id="themeColorMeta" content="#0ea5e9">
   <meta name="color-scheme" content="light dark">
 
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
+  <link rel="dns-prefetch" href="https://api.bigdatacloud.net">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -28,6 +32,13 @@
             ? "dark"
             : "light";
         }
+        var lang = prefs.lang;
+        if (lang !== "zh" && lang !== "en") {
+          lang = /^zh\b/i.test(navigator.language || "") ? "zh" : "en";
+        }
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        document.title =
+          lang === "zh" ? "SkyLite · 轻天气" : "SkyLite · Weather";
         document.documentElement.dataset.theme = theme;
       } catch (error) {
         /* localStorage may be unavailable. */
@@ -57,27 +68,29 @@
       </a>
 
       <div class="topbar-actions">
-        <button type="button" class="icon-btn install-btn" id="installBtn" hidden>
+        <button type="button" class="icon-btn install-btn" id="installBtn" hidden aria-label="安装" data-i18n-aria-label="install">
           <span class="icon" id="installIcon" aria-hidden="true"></span>
           <span class="install-label" data-i18n="install">安装</span>
         </button>
-        <button type="button" class="icon-btn" id="locateBtn" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
+        <button type="button" class="icon-btn" id="locateBtn" aria-label="使用我的位置" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
           <span class="icon" id="locateIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn" id="settingsBtn" data-i18n-aria-label="weatherSource" data-i18n-title="weatherSource">
+        <button type="button" class="icon-btn" id="settingsBtn" aria-label="天气数据源" data-i18n-aria-label="weatherSource" data-i18n-title="weatherSource">
           <span class="icon" id="settingsIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn text-btn" id="unitBtn" aria-label="°C" title="°C">°C</button>
-        <button type="button" class="icon-btn" id="themeBtn">
+        <button type="button" class="icon-btn text-btn" id="unitBtn" aria-label="切换到华氏度" title="切换到华氏度">°C</button>
+        <button type="button" class="icon-btn" id="themeBtn" aria-label="切换到深色模式" title="切换到深色模式">
           <span class="icon" id="themeIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn text-btn" id="langBtn" aria-label="Switch to English" title="Switch to English">EN</button>
+        <button type="button" class="icon-btn text-btn" id="langBtn" aria-label="切换到英文" title="切换到英文">EN</button>
       </div>
     </header>
 
-    <div class="search-wrap">
-      <form class="search-form" id="searchForm" role="search" novalidate>
-        <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+    <search class="search-wrap">
+      <form class="search-form" id="searchForm" novalidate>
+        <button type="submit" class="search-submit" aria-label="搜索城市" data-i18n-aria-label="searchLabel">
+          <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+        </button>
         <input
           type="search"
           id="searchInput"
@@ -91,11 +104,12 @@
           spellcheck="false"
           data-i18n-placeholder="searchPlaceholder"
           data-i18n-aria-label="searchLabel"
+          aria-label="搜索城市"
           placeholder="搜索城市，例如：南宁">
         <span class="search-spinner" id="searchSpinner" hidden aria-hidden="true"></span>
       </form>
       <ul class="search-results" id="searchResults" role="listbox" aria-label="搜索结果" hidden></ul>
-    </div>
+    </search>
 
     <nav class="city-bar" aria-label="已保存的城市">
       <div class="city-tabs" id="cityTabs"></div>
@@ -188,12 +202,12 @@
     </footer>
   </div>
 
-  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
-    <form class="settings-form" id="sourceForm" novalidate>
+  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle" closedby="any">
+    <form class="settings-form" id="sourceForm" novalidate method="dialog">
       <div class="settings-body">
       <div class="settings-head">
         <h2 id="settingsTitle" data-i18n="sourceConfigTitle">天气数据源</h2>
-        <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" data-i18n-aria-label="close" data-i18n-title="close">
+        <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" aria-label="关闭" data-i18n-aria-label="close" data-i18n-title="close">
           <span class="icon" id="settingsCloseIcon" aria-hidden="true"></span>
         </button>
       </div>
@@ -239,9 +253,9 @@
       <div class="source-fields" id="qweatherFields" hidden>
         <label class="field">
           <span class="field-label" data-i18n="qweatherHost">API Host</span>
-          <input type="text" id="qweatherHost" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherHostPlaceholder" placeholder="例如 abcxyz.qweatherapi.com">
+          <input type="text" id="qweatherHost" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherHostPlaceholder" placeholder="例如 abcxyz.qweatherapi.com" aria-describedby="qweatherHostHelp">
         </label>
-        <p class="field-help" data-i18n="qweatherHostHelp">在控制台 → 设置中查看 API Host。</p>
+        <p class="field-help" id="qweatherHostHelp" data-i18n="qweatherHostHelp">在控制台 → 设置中查看 API Host。</p>
         <label class="field">
           <span class="field-label" data-i18n="qweatherKey">API Key</span>
           <input type="password" id="qweatherKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherKeyPlaceholder" placeholder="粘贴和风天气 API Key">
@@ -260,9 +274,9 @@
       <div class="source-fields" id="googleFields" hidden>
         <label class="field">
           <span class="field-label" data-i18n="googleKey">API Key</span>
-          <input type="password" id="googleKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="googleKeyPlaceholder" placeholder="粘贴 Google API Key">
+          <input type="password" id="googleKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="googleKeyPlaceholder" placeholder="粘贴 Google API Key" aria-describedby="googleKeyHelp">
         </label>
-        <p class="field-help" data-i18n="googleKeyHelp">需要在 Google Cloud 中启用 Weather API，并绑定有效的结算账户。</p>
+        <p class="field-help" id="googleKeyHelp" data-i18n="googleKeyHelp">需要在 Google Cloud 中启用 Weather API，并绑定有效的结算账户。</p>
         <a class="field-link" href="https://console.cloud.google.com/apis/library/weather.googleapis.com" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
       </div>
 

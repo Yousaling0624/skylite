@@ -160,6 +160,80 @@ function minutesOfDay(hhmm) {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
+const zoneFormatters = new Map();
+
+function zoneFormatter(timeZone) {
+  let formatter = zoneFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    zoneFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/**
+ * UTC offset of an IANA zone at a given instant, in milliseconds.
+ * Returns 0 for UTC and for invalid zones so callers always get a number.
+ */
+function timeZoneOffsetMs(epochMs, timeZone) {
+  if (!timeZone || timeZone === "UTC") return 0;
+
+  try {
+    const parts = {};
+    for (const part of zoneFormatter(timeZone).formatToParts(
+      new Date(epochMs)
+    )) {
+      if (part.type !== "literal") parts[part.type] = part.value;
+    }
+    const asUTC = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour) % 24,
+      Number(parts.minute),
+      Number(parts.second)
+    );
+    return asUTC - epochMs;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Convert a date plus a local wall-clock time in `timeZone` into a true UTC
+ * epoch (seconds). Unlike `wallEpoch()`, the result is an absolute instant, so
+ * it can be rendered with the same IANA zone by `Intl.DateTimeFormat`.
+ */
+function zonedEpoch(dateString, hhmm, timeZone) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateString || ""));
+  const minutes = minutesOfDay(hhmm);
+  if (!match || !Number.isFinite(minutes)) return NaN;
+
+  const wallUTC = Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Math.floor(minutes / 60),
+    minutes % 60
+  );
+
+  const offset = timeZoneOffsetMs(wallUTC, timeZone);
+  let epoch = wallUTC - offset;
+  // Re-check at the resolved instant so DST transitions resolve correctly.
+  const adjusted = timeZoneOffsetMs(epoch, timeZone);
+  if (adjusted !== offset) epoch = wallUTC - adjusted;
+  return epoch / 1000;
+}
+
 function pressureHpa(value) {
   const parsed = num(value);
   if (!Number.isFinite(parsed)) return NaN;
@@ -307,7 +381,7 @@ function isDayIso(iso, ranges, code) {
   return !qweatherIsNight(code);
 }
 
-export function normalizeQWeather(payload, city) {
+export function normalizeQWeather(payload, _city) {
   const current = payload?.current || {};
   const hours = Array.isArray(payload?.hourly?.hours)
     ? payload.hourly.hours
@@ -509,14 +583,11 @@ function dailyProbability(value) {
   return parsed >= 0 && parsed <= 1 ? parsed * 100 : parsed;
 }
 
-function sunEvent(date, hhmm) {
-  const start = parseEpoch(date);
-  const minutes = minutesOfDay(hhmm);
-  if (!Number.isFinite(start) || !Number.isFinite(minutes)) return NaN;
-  return start + minutes * 60;
+function sunEvent(date, hhmm, timeZone) {
+  return zonedEpoch(date, hhmm, timeZone);
 }
 
-export function normalizeCaiyun(payload, city) {
+export function normalizeCaiyun(payload, _city) {
   const realtime = payload?.realtime?.result?.realtime || {};
   const dailySrc = payload?.daily?.result?.daily || {};
   const hourlySrc = payload?.hourly?.result?.hourly || {};
@@ -544,17 +615,18 @@ export function normalizeCaiyun(payload, city) {
   const windMap = byDate(dailySrc.wind);
 
   const daily = {
-    time: dates.map((date) => parseEpoch(date)),
+    // Noon in the provider's zone keeps the weekday stable in every time zone.
+    time: dates.map((date) => zonedEpoch(date, "12:00", timezone)),
     weather_code: dates.map((date) =>
       caiyunSkyconToWmo(skyMap.get(date)?.value)
     ),
     temperature_2m_max: dates.map((date) => num(tempMap.get(date)?.max)),
     temperature_2m_min: dates.map((date) => num(tempMap.get(date)?.min)),
     sunrise: dates.map((date) =>
-      sunEvent(date, astroMap.get(date)?.sunrise?.time)
+      sunEvent(date, astroMap.get(date)?.sunrise?.time, timezone)
     ),
     sunset: dates.map((date) =>
-      sunEvent(date, astroMap.get(date)?.sunset?.time)
+      sunEvent(date, astroMap.get(date)?.sunset?.time, timezone)
     ),
     precipitation_probability_max: dates.map((date) =>
       dailyProbability(precipMap.get(date)?.probability)
@@ -855,7 +927,7 @@ function googlePrecipSum(day) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) : NaN;
 }
 
-export function normalizeGoogle(payload, city) {
+export function normalizeGoogle(payload, _city) {
   const currentSrc = payload?.current || {};
   const days = Array.isArray(payload?.daily?.forecastDays)
     ? payload.daily.forecastDays
