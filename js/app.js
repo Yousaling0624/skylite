@@ -66,6 +66,7 @@ const state = {
   installPrompt: null,
   toastTimer: 0,
   refreshTimer: 0,
+  enterTimer: 0,
 };
 
 const dom = {};
@@ -81,6 +82,7 @@ function $(selector) {
 
 function cacheDom() {
   Object.assign(dom, {
+    topbar: $(".topbar"),
     cityBar: $(".city-bar"),
     cityTabs: $("#cityTabs"),
     searchWrap: $(".search-wrap"),
@@ -291,6 +293,26 @@ function updateUnitButton() {
   dom.unitBtn.title = label;
 }
 
+function toggleTheme() {
+  state.prefs.theme = resolvedTheme() === "dark" ? "light" : "dark";
+  persistPrefs();
+
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
+  if (typeof document.startViewTransition === "function" && !reduceMotion) {
+    try {
+      document.startViewTransition(() => applyTheme());
+      return;
+    } catch {
+      /* A transition may already be running; fall back to a direct update. */
+    }
+  }
+
+  applyTheme();
+}
+
 function renderAttribution() {
   if (!dom.sourceLink) return;
   const attribution = sourceAttribution(
@@ -370,7 +392,20 @@ function showLoading() {
 }
 
 function showWeather() {
+  const wasHidden = dom.weather ? dom.weather.hidden : false;
   showOnly(dom.weather);
+  if (wasHidden) startWeatherEnter();
+}
+
+/* Only animate the forecast lists when weather is freshly revealed, so silent
+   refreshes, unit switches and language changes stay calm. */
+function startWeatherEnter() {
+  if (!dom.weather) return;
+  dom.weather.classList.add("is-entering");
+  clearTimeout(state.enterTimer);
+  state.enterTimer = window.setTimeout(() => {
+    dom.weather.classList.remove("is-entering");
+  }, 1200);
 }
 
 function showEmpty() {
@@ -430,10 +465,11 @@ function renderCityTabs() {
 
   const fragment = document.createDocumentFragment();
 
-  state.cities.forEach((city) => {
+  state.cities.forEach((city, index) => {
     const active = city.id === state.activeId;
     const tab = document.createElement("div");
     tab.className = `city-tab${active ? " is-active" : ""}`;
+    tab.style.setProperty("--i", String(index));
 
     const main = document.createElement("button");
     main.type = "button";
@@ -544,6 +580,7 @@ function renderHourly(data) {
 
     const item = document.createElement("div");
     item.className = `hour-item${index === start ? " is-now" : ""}`;
+    item.style.setProperty("--i", String(Math.min(index - start, 12)));
 
     const timeLabel =
       index === start
@@ -613,6 +650,7 @@ function renderDaily(data) {
     const info = describeWeather(daily.weather_code[index], true, lang);
     const row = document.createElement("div");
     row.className = "day-row";
+    row.style.setProperty("--i", String(index));
 
     const name = document.createElement("span");
     name.className = "day-name";
@@ -730,9 +768,10 @@ function renderDetails(data) {
 
   const fragment = document.createDocumentFragment();
 
-  items.forEach((item) => {
+  items.forEach((item, index) => {
     const tile = document.createElement("div");
     tile.className = "detail";
+    tile.style.setProperty("--i", String(index));
 
     const head = document.createElement("div");
     head.className = "detail-head";
@@ -1080,6 +1119,7 @@ function renderSearchResults(items) {
       }`;
       li.id = `search-option-${index}`;
       li.setAttribute("role", "option");
+      li.style.setProperty("--i", String(index));
       li.setAttribute(
         "aria-selected",
         index === state.searchIndex ? "true" : "false"
@@ -1411,11 +1451,7 @@ function bindEvents() {
     if (city) loadWeather(city);
   });
 
-  dom.themeBtn.addEventListener("click", () => {
-    state.prefs.theme = resolvedTheme() === "dark" ? "light" : "dark";
-    persistPrefs();
-    applyTheme();
-  });
+  dom.themeBtn.addEventListener("click", toggleTheme);
 
   dom.langBtn.addEventListener("click", () => {
     const next = state.prefs.lang === "zh" ? "en" : "zh";
@@ -1469,6 +1505,29 @@ function bindEvents() {
       loadWeather(city, { silent: true });
     }
   });
+
+  if (dom.topbar) {
+    let stuck = false;
+    let ticking = false;
+    const syncTopbar = () => {
+      const next = window.scrollY > 4;
+      if (next !== stuck) {
+        stuck = next;
+        dom.topbar.classList.toggle("is-stuck", stuck);
+      }
+      ticking = false;
+    };
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(syncTopbar);
+      },
+      { passive: true }
+    );
+    syncTopbar();
+  }
 }
 
 function startRefreshLoop() {

@@ -190,6 +190,7 @@
 
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
     <form class="settings-form" id="sourceForm" novalidate>
+      <div class="settings-body">
       <div class="settings-head">
         <h2 id="settingsTitle" data-i18n="sourceConfigTitle">天气数据源</h2>
         <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" data-i18n-aria-label="close" data-i18n-title="close">
@@ -267,6 +268,7 @@
 
       <p class="source-error" id="sourceError" role="alert" hidden></p>
       <p class="settings-privacy" data-i18n="sourcePrivacy">密钥只保存在本机浏览器（localStorage），不会上传到 SkyLite 的服务器；天气请求会直接发往对应服务商。</p>
+      </div>
 
       <div class="settings-actions">
         <button type="button" class="ghost-btn" id="settingsCancelBtn" data-i18n="cancel">取消</button>
