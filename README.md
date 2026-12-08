@@ -92,6 +92,7 @@ skylite/
 ├── tools/
 │   └── make_icons.py       # 用 Pillow 重新生成 PNG 图标
 ├── LICENSE
+├── NOTICE                  # 第三方数据与服务说明
 └── .nojekyll
 ```
 
@@ -122,7 +123,7 @@ SkyLite 没有后端服务，也不会收集任何用户数据：
 
 - **天气数据**：由 [Open-Meteo.com](https://open-meteo.com/) 提供，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。Open-Meteo 对非商业用途免费，商业用途需要订阅其付费计划。
 - **城市反查**：由 [BigDataCloud](https://www.bigdatacloud.com/) 提供。
-- **代码**：采用 [MIT License](./LICENSE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
+- **代码**：采用 [MIT License](./LICENSE)。第三方数据与服务的说明见 [NOTICE](./NOTICE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
 
 如果你部署或修改本项目，请保留页脚中的 Open-Meteo 署名链接。
 
