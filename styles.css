@@ -61,7 +61,6 @@ html {
   /* Shape and depth */
   --radius: 28px;
   --radius-sm: 20px;
-  --radius-hero: 32px;
   --shadow: 0 24px 60px -24px rgba(15, 23, 42, 0.28);
   --shadow-soft: 0 14px 34px -20px rgba(15, 23, 42, 0.22);
   --glow: rgba(11, 107, 214, 0.22);
@@ -819,58 +818,14 @@ html[data-theme="dark"] body {
 
 /* ---------- Current weather ---------- */
 
-/* The hero is a sky window, not a control: standard material, no glass. */
+/* The hero sits directly on the sky. No card, no material: the sky wash runs
+   full-bleed behind the current conditions, so the content is not boxed in and
+   can extend beneath the functional chrome. Forecasts below stay on grouped
+   standard materials, keeping the two layers visually distinct. */
 .current-card {
   position: relative;
-  overflow: hidden;
-  padding: clamp(22px, 4vw, 34px);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-hero);
-  background:
-    radial-gradient(
-      130% 90% at 100% 0%,
-      color-mix(in srgb, var(--sky-glow) 14%, transparent),
-      transparent 60%
-    ),
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--sky-a) 20%, var(--surface-strong)),
-      var(--surface) 62%
-    );
-  box-shadow:
-    inset 0 1px 0 var(--highlight),
-    0 24px 50px -30px rgba(15, 23, 42, 0.34);
-}
-
-html[data-theme="dark"] .current-card {
-  background:
-    radial-gradient(
-      130% 90% at 100% 0%,
-      color-mix(in srgb, var(--sky-a) 8%, transparent),
-      transparent 60%
-    ),
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--sky-a) 9%, var(--surface-strong)),
-      var(--surface) 64%
-    );
-  box-shadow:
-    inset 0 1px 0 var(--highlight),
-    0 24px 60px -30px rgba(0, 0, 0, 0.8);
-}
-
-/* Horizon light at the bottom edge changes with dawn, day, dusk and night. */
-.current-card::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 52%;
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--sky-glow) 12%, transparent),
-    transparent 72%
-  );
+  --hero-icon: clamp(96px, 18vw, 136px);
+  padding: 6px 0 2px;
 }
 
 .current-head {
@@ -882,8 +837,13 @@ html[data-theme="dark"] .current-card {
   gap: 16px;
 }
 
+.current-place {
+  min-width: 0;
+}
+
 .current-place h1 {
   margin: 0;
+  padding-right: calc(var(--hero-icon) + 14px);
   font-size: clamp(1.75rem, 4vw, 2.5rem);
   font-weight: 600;
   line-height: 1.08;
@@ -893,21 +853,24 @@ html[data-theme="dark"] .current-card {
 
 .city-sub {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.875rem;
+  opacity: 0.8;
 }
 
 .local-time {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }
 
 .current-icon {
-  width: clamp(96px, 18vw, 136px);
-  flex: 0 0 auto;
-  margin-top: -8px;
+  position: absolute;
+  top: -6px;
+  right: 0;
+  width: var(--hero-icon);
 }
 
 .current-icon svg {
@@ -940,10 +903,11 @@ html[data-theme="dark"] .current-card {
 .temp-unit {
   margin-top: 0.16em;
   margin-left: 2px;
-  color: var(--muted);
+  color: var(--text);
   font-size: clamp(1.5rem, 4vw, 2rem);
   font-weight: 600;
   letter-spacing: 0;
+  opacity: 0.72;
 }
 
 .current-meta {
@@ -962,7 +926,9 @@ html[data-theme="dark"] .current-card {
 
 .current-meta .muted {
   margin: 0;
+  color: var(--text);
   font-size: 0.9375rem;
+  opacity: 0.8;
 }
 
 .updated {
@@ -972,9 +938,10 @@ html[data-theme="dark"] .current-card {
   align-items: center;
   gap: 7px;
   margin: 20px 0 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+  opacity: 0.78;
 }
 
 .updated::before {
@@ -982,8 +949,7 @@ html[data-theme="dark"] .current-card {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.8;
+  background: currentColor;
 }
 
 /* ---------- Panels ---------- */
@@ -1198,6 +1164,26 @@ html[data-theme="dark"] .current-card {
 
 /* ---------- Details ---------- */
 
+/* The detail tiles are their own grouped material on the sky. Removing the
+   outer panel avoids a card inside a card and keeps the hero's full-bleed
+   surface continuous with the rest of the content layer. */
+.panel.details-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.details-panel .panel-head {
+  margin-bottom: 10px;
+  padding-inline: 2px;
+}
+
+.details-panel h2 {
+  color: var(--text);
+  opacity: 0.72;
+}
+
 .details-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1353,7 +1339,40 @@ html[data-theme="dark"] .current-card {
 }
 
 .sk-hero {
-  height: 280px;
+  height: 210px;
+  border: 0;
+  background: none;
+  animation: none;
+}
+
+/* The loaded hero is full-bleed, so reserve its space with two shimmer bars
+   instead of a card-shaped block. */
+.sk-hero::before,
+.sk-hero::after {
+  content: "";
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(
+    100deg,
+    var(--card) 30%,
+    var(--card-strong) 50%,
+    var(--card) 70%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.sk-hero::before {
+  width: min(46%, 280px);
+  height: 40px;
+  margin: 10px 0 18px;
+  border-radius: 14px;
+}
+
+.sk-hero::after {
+  width: min(58%, 360px);
+  height: 104px;
+  border-radius: 24px;
 }
 
 .sk-row {
@@ -1871,7 +1890,6 @@ html[data-theme="dark"] .current-card {
   .toast,
   .settings-dialog,
   .settings-actions,
-  .current-card,
   .panel,
   .state-card,
   .detail {
@@ -1935,12 +1953,8 @@ html[data-theme="dark"] .current-card {
   }
 
   .current-card {
-    padding: 20px;
-    border-radius: 26px;
-  }
-
-  .current-icon {
-    width: 84px;
+    --hero-icon: 84px;
+    padding: 2px 0 0;
   }
 
   .temp {
@@ -1992,15 +2006,12 @@ html[data-theme="dark"] .current-card {
   }
 
   .current-card {
-    padding: 16px 20px;
+    --hero-icon: 76px;
+    padding: 0 0 6px;
   }
 
   .temp {
     font-size: 3.75rem;
-  }
-
-  .current-icon {
-    width: 76px;
   }
 
   .updated {
@@ -2051,7 +2062,6 @@ html[data-theme="dark"] .current-card {
   .icon-btn,
   .search-form,
   .search-results,
-  .current-card,
   .panel,
   .state-card,
   .city-tab,
