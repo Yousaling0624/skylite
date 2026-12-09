@@ -4,7 +4,7 @@
  * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v5";
+const VERSION = "v6";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
