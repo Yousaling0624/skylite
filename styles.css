@@ -312,9 +312,9 @@ html[data-theme="dark"] body {
 
 /* ---------- Floating dock ---------- */
 
-/* All functional chrome lives in one glass capsule at the bottom, within thumb
-   reach. The page scrolls beneath it, so the dock stays legible at any offset
-   without a second stuck state. */
+/* All functional chrome lives in one compact glass capsule at the bottom,
+   within thumb reach. The capsule hugs its icons instead of stretching across
+   the screen; the page scrolls beneath it without a second stuck state. */
 .topbar {
   position: fixed;
   left: 50%;
@@ -322,11 +322,10 @@ html[data-theme="dark"] body {
   z-index: 50;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: min(100% - 24px, 520px);
+  width: max-content;
+  max-width: calc(100% - 24px);
   margin: 0;
-  padding: 6px 10px;
+  padding: 5px 6px;
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   background:
@@ -447,15 +446,6 @@ html[data-theme="dark"] body {
 .icon-btn .icon svg {
   width: 100%;
   height: 100%;
-}
-
-.install-btn {
-  padding-inline: 14px;
-}
-
-.install-label {
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 
 /* ---------- Search ---------- */
@@ -1455,6 +1445,42 @@ html[data-theme="dark"] body {
   margin: 4px 0;
 }
 
+/* The brand lives in the content layer, so the floating toolbar can stay a
+   compact control cluster instead of a full-width banner. */
+.footer .footer-brand {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.footer-brand .brand-mark {
+  width: 24px;
+  height: 24px;
+  filter: none;
+}
+
+.footer-brand .brand-name {
+  font-size: 0.9375rem;
+}
+
+.footer-brand .brand-tag {
+  font-size: 0.75rem;
+  opacity: 0.62;
+}
+
+.footer-brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .footer a {
   color: inherit;
   white-space: nowrap;
@@ -1837,10 +1863,6 @@ html[data-theme="dark"] body {
     display: none;
   }
 
-  .topbar {
-    gap: 8px;
-  }
-
   .current-main {
     gap: 14px;
   }
@@ -1973,11 +1995,6 @@ html[data-theme="dark"] body {
     width: min(100% - 20px, 980px);
   }
 
-  .topbar {
-    gap: 6px;
-    padding-inline: 8px;
-  }
-
   .brand-name {
     font-size: 1.125rem;
   }
@@ -1985,14 +2002,6 @@ html[data-theme="dark"] body {
   .brand-mark {
     width: 30px;
     height: 30px;
-  }
-
-  .topbar-actions {
-    gap: 2px;
-  }
-
-  .install-label {
-    display: none;
   }
 
   .current-card {
@@ -2878,17 +2887,6 @@ html[data-theme="dark"] .source-error {
 
 /* Very narrow phones: keep the toolbar on one row. The logo remains as the
    brand anchor; the wordmark would otherwise force a second row of controls. */
-@media (max-width: 360px) {
-  .brand-name {
-    display: none;
-  }
-
-  .topbar-actions {
-    gap: 0;
-    padding: 0;
-  }
-}
-
 /* Keep focus indication on the whole city row instead of clipping a button
    outline at the row edge. */
 .city-dialog .city-tab:focus-within {

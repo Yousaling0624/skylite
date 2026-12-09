@@ -85,7 +85,6 @@ function $(selector) {
 
 function cacheDom() {
   Object.assign(dom, {
-    topbar: $(".topbar"),
     cityBar: $(".city-bar"),
     cityTabs: $("#cityTabs"),
     searchWrap: $(".search-wrap"),

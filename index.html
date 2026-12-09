@@ -105,28 +105,13 @@
   <a class="skip-link" href="#main" data-i18n="skipToContent">跳到主要内容</a>
 
   <div class="app">
-    <header class="topbar">
-      <a class="brand" href="./" aria-label="SkyLite">
-        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-          <circle cx="40" cy="23" r="11" fill="#fbbf24"/>
-          <g class="brand-cloud">
-            <circle cx="24" cy="41" r="10"/>
-            <circle cx="35" cy="36" r="13"/>
-            <circle cx="45" cy="43" r="8"/>
-            <rect x="17" y="41" width="34" height="11" rx="5.5"/>
-          </g>
-        </svg>
-        <span class="brand-name">SkyLite</span>
-        <span class="brand-tag" data-i18n="tagline">轻量开源天气</span>
-      </a>
-
+    <div class="topbar" role="group" aria-label="快捷操作" data-i18n-aria-label="quickActions">
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="searchBtn" aria-label="搜索城市" aria-haspopup="dialog" aria-expanded="false" data-i18n-aria-label="searchLabel" data-i18n-title="searchLabel">
           <span class="icon" id="searchBtnIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn install-btn" id="installBtn" hidden aria-label="安装" data-i18n-aria-label="install">
+        <button type="button" class="icon-btn install-btn" id="installBtn" hidden aria-label="安装" data-i18n-aria-label="install" data-i18n-title="install">
           <span class="icon" id="installIcon" aria-hidden="true"></span>
-          <span class="install-label" data-i18n="install">安装</span>
         </button>
         <button type="button" class="icon-btn" id="locateBtn" aria-label="使用我的位置" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
           <span class="icon" id="locateIcon" aria-hidden="true"></span>
@@ -135,7 +120,7 @@
           <span class="icon" id="settingsIcon" aria-hidden="true"></span>
         </button>
       </div>
-    </header>
+    </div>
 
     <main id="main">
       <p class="sr-only" id="liveStatus" aria-live="polite"></p>
@@ -217,6 +202,19 @@
     </main>
 
     <footer class="footer">
+      <a class="brand footer-brand" href="./" aria-label="SkyLite">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <circle cx="40" cy="23" r="11" fill="#fbbf24"/>
+          <g class="brand-cloud">
+            <circle cx="24" cy="41" r="10"/>
+            <circle cx="35" cy="36" r="13"/>
+            <circle cx="45" cy="43" r="8"/>
+            <rect x="17" y="41" width="34" height="11" rx="5.5"/>
+          </g>
+        </svg>
+        <span class="brand-name">SkyLite</span>
+        <span class="brand-tag" data-i18n="tagline">轻量开源天气</span>
+      </a>
       <p>
         <span data-i18n="dataBy">天气数据来自</span>
         <a id="sourceLink" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
