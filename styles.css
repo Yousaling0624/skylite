@@ -66,7 +66,6 @@ html {
   --glow: rgba(11, 107, 214, 0.22);
   --highlight: rgba(255, 255, 255, 0.7);
   --segment-thumb: #ffffff;
-  --topbar-h: 58px;
   --logo-cloud: #64748b;
 
   /* Legacy aliases kept so every surface moves to the new tokens at once. */
@@ -269,8 +268,10 @@ html[data-theme="dark"] body {
   z-index: 1;
   width: min(100% - 32px, 980px);
   margin: 0 auto;
-  padding: calc(14px + env(safe-area-inset-top)) 0
-    calc(32px + env(safe-area-inset-bottom));
+  /* The floating dock sits over the page, so the content reserves room for it
+     plus the home indicator. */
+  padding: calc(20px + env(safe-area-inset-top)) 0
+    calc(112px + env(safe-area-inset-bottom));
 }
 
 /* ---------- Utilities ---------- */
@@ -309,38 +310,39 @@ html[data-theme="dark"] body {
   top: 12px;
 }
 
-/* ---------- Top bar ---------- */
+/* ---------- Floating dock ---------- */
 
+/* All functional chrome lives in one glass capsule at the bottom, within thumb
+   reach. The page scrolls beneath it, so the dock stays legible at any offset
+   without a second stuck state. */
 .topbar {
-  position: sticky;
-  top: calc(8px + env(safe-area-inset-top));
-  z-index: 40;
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 0 -10px 10px;
+  gap: 8px;
+  width: min(100% - 24px, 520px);
+  margin: 0;
   padding: 6px 10px;
-  border: 1px solid transparent;
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
+  background:
+    linear-gradient(140deg, var(--glass-sheen), transparent 48%),
+    var(--glass-fill-strong);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 18px 44px -22px var(--glass-shadow),
+    0 2px 10px -6px rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(26px) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(26px) saturate(var(--glass-sat));
+  transform: translateX(-50%);
   transition:
     background var(--dur-2) ease,
     border-color var(--dur-2) ease,
     box-shadow var(--dur-2) ease;
-}
-
-/* Scroll edge effect: content keeps moving beneath the functional layer. */
-.topbar.is-stuck {
-  top: calc(6px + env(safe-area-inset-top));
-  border-color: var(--glass-border);
-  background:
-    linear-gradient(140deg, var(--glass-sheen), transparent 46%),
-    var(--glass-fill);
-  box-shadow:
-    inset 0 1px 0 var(--glass-highlight),
-    0 12px 34px -18px var(--glass-shadow);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 
 .brand {
@@ -380,34 +382,16 @@ html[data-theme="dark"] body {
   white-space: nowrap;
 }
 
-/* A single glass capsule groups the toolbar controls. */
+/* The dock itself is the capsule, so the controls never stack glass on glass. */
 .topbar-actions {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background:
-    linear-gradient(140deg, var(--glass-sheen), transparent 52%),
-    var(--glass-fill);
-  box-shadow:
-    inset 0 1px 0 var(--glass-highlight),
-    0 8px 22px -16px var(--glass-shadow);
-  backdrop-filter: blur(22px) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(22px) saturate(var(--glass-sat));
-  transition:
-    background var(--dur-2) ease,
-    border-color var(--dur-2) ease,
-    box-shadow var(--dur-2) ease;
-}
-
-/* Once the bar itself is glass, the inner capsule steps aside. */
-.topbar.is-stuck .topbar-actions {
-  border-color: transparent;
-  background: transparent;
+  padding: 0;
+  border: 0;
+  background: none;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -651,9 +635,6 @@ html[data-theme="dark"] body {
 /* ---------- City tabs ---------- */
 
 .city-bar {
-  position: sticky;
-  top: calc(env(safe-area-inset-top) + var(--topbar-h) + 8px);
-  z-index: 30;
   margin: 2px 0 16px;
   padding: 3px 4px;
   overflow-x: auto;
@@ -866,6 +847,29 @@ html[data-theme="dark"] body {
   opacity: 0.8;
 }
 
+.city-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.city-page {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.22;
+  transition:
+    opacity var(--dur-2) ease,
+    transform var(--dur-2) var(--ease-spring);
+}
+
+.city-page.is-active {
+  opacity: 0.78;
+  transform: scale(1.15);
+}
+
 .current-icon {
   position: absolute;
   top: -6px;
@@ -950,6 +954,58 @@ html[data-theme="dark"] body {
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+}
+
+/* Swipe between saved cities. The outgoing forecast dims while the next city
+   loads, then the new page enters from the direction of the swipe. */
+.weather {
+  transition: opacity var(--dur-2) ease;
+}
+
+.weather.is-city-loading {
+  opacity: 0.45;
+}
+
+.weather.is-city-next {
+  animation: city-in-next 0.42s var(--ease-out);
+}
+
+.weather.is-city-prev {
+  animation: city-in-prev 0.42s var(--ease-out);
+}
+
+.weather.is-city-edge-next {
+  animation: city-edge-next 0.32s var(--ease-out);
+}
+
+.weather.is-city-edge-prev {
+  animation: city-edge-prev 0.32s var(--ease-out);
+}
+
+@keyframes city-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes city-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+@keyframes city-edge-next {
+  50% {
+    transform: translateX(-9px);
+  }
+}
+
+@keyframes city-edge-prev {
+  50% {
+    transform: translateX(9px);
+  }
 }
 
 /* ---------- Panels ---------- */
@@ -1424,7 +1480,7 @@ html[data-theme="dark"] body {
 
 .toast {
   position: fixed;
-  bottom: calc(22px + env(safe-area-inset-bottom));
+  bottom: calc(88px + env(safe-area-inset-bottom));
   left: 50%;
   z-index: 80;
   max-width: min(92vw, 460px);
@@ -1684,10 +1740,6 @@ html[data-theme="dark"] body {
   }
 
   .icon-btn:hover {
-    background: var(--glass-fill-strong);
-  }
-
-  .topbar.is-stuck .icon-btn:hover {
     background: var(--surface-inset);
   }
 
@@ -1818,10 +1870,6 @@ html[data-theme="dark"] body {
 /* Coarse pointers: the functional layer keeps its material; content surfaces
    are already opaque enough that they never need a backdrop filter. */
 @media (pointer: coarse) {
-  :root {
-    --topbar-h: 60px;
-  }
-
   .icon-btn,
   .settings-close {
     min-width: 44px;
@@ -1868,8 +1916,7 @@ html[data-theme="dark"] body {
     --glass-highlight: transparent;
   }
 
-  .topbar.is-stuck,
-  .topbar-actions,
+  .topbar,
   .icon-btn,
   .search-form,
   .search-results,
@@ -1882,8 +1929,7 @@ html[data-theme="dark"] body {
     -webkit-backdrop-filter: none;
   }
 
-  .topbar.is-stuck,
-  .topbar-actions,
+  .topbar,
   .search-form,
   .search-results,
   .city-bar.is-stuck,
@@ -1897,7 +1943,6 @@ html[data-theme="dark"] body {
     box-shadow: none;
   }
 
-  .topbar.is-stuck .topbar-actions,
   .city-bar.is-stuck .city-tab {
     background: transparent;
   }
@@ -1912,8 +1957,7 @@ html[data-theme="dark"] body {
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
-  .topbar.is-stuck,
-  .topbar-actions,
+  .topbar,
   .search-form,
   .search-results,
   .city-tab,
@@ -1931,8 +1975,7 @@ html[data-theme="dark"] body {
 
   .topbar {
     gap: 6px;
-    margin-inline: -6px;
-    padding-inline: 6px;
+    padding-inline: 8px;
   }
 
   .brand-name {
@@ -2057,8 +2100,7 @@ html[data-theme="dark"] body {
 /* System colors keep component boundaries visible when the OS overrides
    author colors (Windows High Contrast / forced colors). */
 @media (forced-colors: active) {
-  .topbar.is-stuck,
-  .topbar-actions,
+  .topbar,
   .icon-btn,
   .search-form,
   .search-results,
@@ -2843,7 +2885,7 @@ html[data-theme="dark"] .source-error {
 
   .topbar-actions {
     gap: 0;
-    padding: 2px;
+    padding: 0;
   }
 }
 

@@ -67,6 +67,8 @@ const state = {
   toastTimer: 0,
   refreshTimer: 0,
   enterTimer: 0,
+  switchTimer: 0,
+  edgeTimer: 0,
 };
 
 const dom = {};
@@ -102,6 +104,7 @@ function cacheDom() {
     cityCloseIcon: $("#cityCloseIcon"),
     citySwitchBtn: $("#citySwitchBtn"),
     citySwitchChevron: $("#citySwitchChevron"),
+    cityPages: $("#cityPages"),
     addCityBtn: $("#addCityBtn"),
     locateBtn: $("#locateBtn"),
     locateIcon: $("#locateIcon"),
@@ -646,6 +649,32 @@ function renderCityTabs() {
   });
 
   wrap.append(fragment);
+  renderCityPages();
+}
+
+/* A quiet page indicator under the date, so the swipe gesture is visible
+   before the first swipe. Decorative: the city sheet carries the real list. */
+function renderCityPages() {
+  const wrap = dom.cityPages;
+  if (!wrap) return;
+
+  if (state.cities.length < 2) {
+    wrap.replaceChildren();
+    wrap.hidden = true;
+    return;
+  }
+
+  const activeIndex = state.cities.findIndex(
+    (city) => city.id === state.activeId
+  );
+  const fragment = document.createDocumentFragment();
+  state.cities.forEach((city, index) => {
+    const dot = document.createElement("span");
+    dot.className = `city-page${index === activeIndex ? " is-active" : ""}`;
+    fragment.append(dot);
+  });
+  wrap.replaceChildren(fragment);
+  wrap.hidden = false;
 }
 
 /* A coarse phase for the sky wash: dawn/dusk get a warm horizon, night gets a
@@ -979,7 +1008,7 @@ function renderDetails(data) {
 /* Weather loading                                                            */
 /* -------------------------------------------------------------------------- */
 
-async function loadWeather(city, { silent = false } = {}) {
+async function loadWeather(city, { silent = false, direction = 0 } = {}) {
   if (!city) {
     showEmpty();
     return;
@@ -1015,6 +1044,8 @@ async function loadWeather(city, { silent = false } = {}) {
 
     renderWeather(city, data);
     showWeather();
+    dom.weather?.classList.remove("is-city-loading");
+    if (direction) animateCitySwitch(direction);
 
     if (data.__cached || !navigator.onLine) {
       toast(t("offlineToast"), "warn");
@@ -1031,11 +1062,12 @@ async function loadWeather(city, { silent = false } = {}) {
     if (state.forecastAbort === controller) {
       state.forecastAbort = null;
       state.loading = false;
+      dom.weather?.classList.remove("is-city-loading");
     }
   }
 }
 
-function selectCity(id) {
+function selectCity(id, { direction = 0 } = {}) {
   closeCityDialog();
   if (id === state.activeId) return;
   const city = state.cities.find((item) => item.id === id);
@@ -1044,7 +1076,109 @@ function selectCity(id) {
   state.activeId = id;
   store.saveActiveId(id);
   renderCityTabs();
-  loadWeather(city);
+  loadWeather(city, direction ? { silent: true, direction } : {});
+}
+
+function animateCitySwitch(direction) {
+  if (!dom.weather) return;
+
+  const cls = direction > 0 ? "is-city-next" : "is-city-prev";
+  dom.weather.classList.remove("is-city-next", "is-city-prev");
+  // Restart the animation when two swipes land in quick succession.
+  void dom.weather.offsetWidth;
+  dom.weather.classList.add(cls);
+
+  clearTimeout(state.switchTimer);
+  state.switchTimer = window.setTimeout(() => {
+    dom.weather.classList.remove(cls);
+  }, 460);
+}
+
+function bumpCityEdge(direction) {
+  if (!dom.weather) return;
+
+  const cls = direction > 0 ? "is-city-edge-next" : "is-city-edge-prev";
+  dom.weather.classList.remove("is-city-edge-next", "is-city-edge-prev");
+  void dom.weather.offsetWidth;
+  dom.weather.classList.add(cls);
+
+  clearTimeout(state.edgeTimer);
+  state.edgeTimer = window.setTimeout(() => {
+    dom.weather.classList.remove(cls);
+  }, 360);
+}
+
+/* Swipe left/right on the forecast to move through saved cities, like paging
+   between weather pages. The hourly strip and controls keep their own gestures. */
+function switchCityByOffset(delta) {
+  if (!dom.weather || dom.weather.hidden) return;
+
+  const cities = state.cities;
+  if (cities.length < 2) return;
+
+  const index = cities.findIndex((city) => city.id === state.activeId);
+  if (index < 0) return;
+
+  const next = cities[index + delta];
+  if (!next) {
+    bumpCityEdge(delta);
+    return;
+  }
+
+  dom.weather.classList.remove("is-city-next", "is-city-prev");
+  dom.weather.classList.add("is-city-loading");
+  selectCity(next.id, { direction: delta });
+}
+
+function setupCitySwipe() {
+  if (!dom.weather) return;
+
+  /* Gestures that already have a job: buttons open sheets, the hourly strip
+     scrolls sideways, and form controls need their own drag behaviour. */
+  const interactive =
+    "button, a, input, select, textarea, label, .hourly, .toast, .skip-link";
+  let start = null;
+
+  dom.weather.addEventListener(
+    "touchstart",
+    (event) => {
+      start = null;
+      if (event.touches.length !== 1) return;
+      if (dom.weather.hidden || state.cities.length < 2) return;
+      if (event.target.closest(interactive)) return;
+
+      const touch = event.touches[0];
+      start = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+    },
+    { passive: true }
+  );
+
+  dom.weather.addEventListener(
+    "touchend",
+    (event) => {
+      if (!start) return;
+
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      const elapsed = Date.now() - start.time;
+      start = null;
+
+      if (elapsed > 900) return;
+      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+
+      switchCityByOffset(dx < 0 ? 1 : -1);
+    },
+    { passive: true }
+  );
+
+  dom.weather.addEventListener(
+    "touchcancel",
+    () => {
+      start = null;
+    },
+    { passive: true }
+  );
 }
 
 function samePlace(a, b) {
@@ -1730,6 +1864,8 @@ function bindEvents() {
     openSearchDialog();
   });
 
+  setupCitySwipe();
+
   dom.searchForm.addEventListener("submit", (event) => {
     event.preventDefault();
     clearTimeout(state.searchTimer);
@@ -1851,50 +1987,6 @@ function bindEvents() {
       loadWeather(city, { silent: true });
     }
   });
-
-  if (dom.topbar) {
-    let stuck = false;
-    let ticking = false;
-
-    const syncTopbarHeight = () => {
-      const height = Math.ceil(dom.topbar.getBoundingClientRect().height);
-      if (height > 0) {
-        document.documentElement.style.setProperty(
-          "--topbar-h",
-          `${height}px`
-        );
-      }
-    };
-
-    const syncChrome = () => {
-      const next = window.scrollY > 4;
-      if (next !== stuck) {
-        stuck = next;
-        dom.topbar.classList.toggle("is-stuck", stuck);
-      }
-
-      ticking = false;
-    };
-    window.addEventListener(
-      "scroll",
-      () => {
-        if (ticking) return;
-        ticking = true;
-        window.requestAnimationFrame(syncChrome);
-      },
-      { passive: true }
-    );
-    window.addEventListener("resize", () => {
-      syncTopbarHeight();
-      syncChrome();
-    }, { passive: true });
-    if (typeof ResizeObserver === "function") {
-      state.topbarObserver = new ResizeObserver(syncTopbarHeight);
-      state.topbarObserver.observe(dom.topbar, { box: "border-box" });
-    }
-    syncTopbarHeight();
-    syncChrome();
-  }
 }
 
 function startRefreshLoop() {
