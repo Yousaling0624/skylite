@@ -97,6 +97,7 @@ function cacheDom() {
     settingsIcon: $("#settingsIcon"),
     settingsDialog: $("#settingsDialog"),
     sourceForm: $("#sourceForm"),
+    sourceHeading: $("#sourceHeading"),
     settingsCloseBtn: $("#settingsCloseBtn"),
     settingsCloseIcon: $("#settingsCloseIcon"),
     settingsCancelBtn: $("#settingsCancelBtn"),
@@ -111,10 +112,9 @@ function cacheDom() {
     sourceLink: $("#sourceLink"),
     sourceNote: $("#sourceNote"),
     errorSettingsBtn: $("#errorSettingsBtn"),
-    unitBtn: $("#unitBtn"),
-    themeBtn: $("#themeBtn"),
-    themeIcon: $("#themeIcon"),
-    langBtn: $("#langBtn"),
+    themeRadios: document.querySelectorAll('input[name="theme"]'),
+    unitRadios: document.querySelectorAll('input[name="unit"]'),
+    langRadios: document.querySelectorAll('input[name="lang"]'),
     installBtn: $("#installBtn"),
     installIcon: $("#installIcon"),
     weather: $("#weather"),
@@ -155,7 +155,6 @@ function setStaticIcons() {
   dom.installIcon.innerHTML = uiIcon("install", 18);
   dom.emptyIcon.innerHTML = weatherIcon("partly-day", 64);
   dom.errorIcon.innerHTML = uiIcon("alert", 64);
-  dom.themeIcon.innerHTML = uiIcon("moon", 20);
 }
 
 function detectLang() {
@@ -183,15 +182,71 @@ function persistPrefs() {
   store.savePrefs(state.prefs);
 }
 
-function toast(message, type = "info") {
+function hideToast() {
+  dom.toast.querySelectorAll(".toast-action").forEach((action) => {
+    action.tabIndex = -1;
+  });
+  dom.toast.classList.remove("is-visible");
+}
+
+function toast(message, type = "info", { actionLabel, onAction, duration } = {}) {
   const el = dom.toast;
-  el.textContent = message;
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message;
+  el.replaceChildren(text);
+
+  if (actionLabel && onAction) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "toast-action";
+    action.textContent = actionLabel;
+    action.addEventListener("click", () => {
+      hideToast();
+      action.blur();
+      onAction();
+    });
+    el.append(action);
+  }
+
   el.dataset.type = type;
   el.classList.add("is-visible");
   clearTimeout(state.toastTimer);
-  state.toastTimer = window.setTimeout(() => {
-    el.classList.remove("is-visible");
-  }, 4200);
+  state.toastTimer = window.setTimeout(
+    hideToast,
+    duration || (actionLabel ? 9000 : 4200)
+  );
+}
+
+const preconnectedOrigins = new Set();
+
+function preconnect(origin) {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:") return;
+    const key = url.origin;
+    if (preconnectedOrigins.has(key)) return;
+    preconnectedOrigins.add(key);
+
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = key;
+    link.crossOrigin = "anonymous";
+    document.head.append(link);
+  } catch {
+    /* Ignore malformed origins. */
+  }
+}
+
+function preconnectSource(config) {
+  if (!config) return;
+  if (config.id === "qweather" && isValidQWeatherHost(config.qweather?.host)) {
+    preconnect(`https://${normalizeQWeatherHost(config.qweather.host)}`);
+  } else if (config.id === "caiyun") {
+    preconnect("https://api.caiyunapp.com");
+  } else if (config.id === "google") {
+    preconnect("https://weather.googleapis.com");
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -211,6 +266,7 @@ function loadInitialState() {
   state.source = store.getSourceConfig();
   state.cities = store.getCities();
   state.activeId = store.getActiveId();
+  preconnectSource(state.source);
 }
 
 function ensureCities() {
@@ -236,10 +292,8 @@ function applyLanguage(lang) {
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   document.title = t("documentTitle");
   applyTranslations();
+  syncDisplayControls();
 
-  dom.langBtn.textContent = lang === "zh" ? "EN" : "中";
-  dom.langBtn.setAttribute("aria-label", t("toggleLanguage"));
-  dom.langBtn.title = t("toggleLanguage");
   dom.searchResults.setAttribute("aria-label", t("searchResultsLabel"));
   if (dom.cityBar) dom.cityBar.setAttribute("aria-label", t("savedCities"));
 
@@ -276,26 +330,29 @@ function applyTheme() {
   const theme = resolvedTheme();
   document.documentElement.dataset.theme = theme;
 
-  dom.themeIcon.innerHTML = uiIcon(theme === "dark" ? "sun" : "moon", 20);
-  const label = t(theme === "dark" ? "themeLight" : "themeDark");
-  dom.themeBtn.setAttribute("aria-label", label);
-  dom.themeBtn.title = label;
-
   if (dom.themeColorMeta) {
     dom.themeColorMeta.content = theme === "dark" ? "#0b1220" : "#0ea5e9";
   }
 }
 
-function updateUnitButton() {
-  const label = state.prefs.unit === "f" ? "°F" : "°C";
-  dom.unitBtn.textContent = label;
-  dom.unitBtn.setAttribute("aria-label", label);
-  dom.unitBtn.title = label;
+function syncDisplayControls() {
+  const sync = (inputs, value) => {
+    inputs.forEach((input) => {
+      input.checked = input.value === value;
+    });
+  };
+  sync(dom.themeRadios, state.prefs.theme);
+  sync(dom.unitRadios, state.prefs.unit);
+  sync(dom.langRadios, state.prefs.lang);
 }
 
-function toggleTheme() {
-  state.prefs.theme = resolvedTheme() === "dark" ? "light" : "dark";
+function setTheme(theme) {
+  if (!["auto", "light", "dark"].includes(theme)) return;
+  if (state.prefs.theme === theme) return;
+
+  state.prefs.theme = theme;
   persistPrefs();
+  syncDisplayControls();
 
   const reduceMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
@@ -311,6 +368,31 @@ function toggleTheme() {
   }
 
   applyTheme();
+}
+
+function setUnit(unit) {
+  if (unit !== "c" && unit !== "f") return;
+  if (state.prefs.unit === unit) return;
+
+  state.prefs.unit = unit;
+  persistPrefs();
+  syncDisplayControls();
+  rerenderCurrent();
+}
+
+function setLanguage(lang) {
+  if (lang !== "zh" && lang !== "en") return;
+  if (state.prefs.lang === lang) return;
+
+  applyLanguage(lang);
+  refreshCurrentLocationName();
+
+  if (
+    !dom.searchResults.hidden &&
+    dom.searchInput.value.trim().length >= 2
+  ) {
+    runSearch(dom.searchInput.value.trim());
+  }
 }
 
 function renderAttribution() {
@@ -357,21 +439,35 @@ function formatPrecip(mm) {
   return `${mm.toFixed(1)} mm`;
 }
 
+const dateFormatters = new Map();
+
+function dateFormatter(locale, options) {
+  const key = `${locale}\u0000${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 function formatTime(epochSeconds, timeZone, options) {
   if (!Number.isFinite(epochSeconds)) return "--";
   const locale = state.prefs.lang === "en" ? "en-US" : "zh-CN";
+  const date = new Date(epochSeconds * 1000);
   const base = { ...options };
   if (timeZone) base.timeZone = timeZone;
 
   try {
-    return new Intl.DateTimeFormat(locale, base).format(
-      new Date(epochSeconds * 1000)
+    return dateFormatter(locale, base).format(date);
+  } catch (error) {
+    console.warn(
+      `Invalid time zone "${timeZone}", falling back to the local zone.`,
+      error
     );
-  } catch {
-    const { timeZone: _ignored, ...withoutZone } = base;
-    return new Intl.DateTimeFormat(locale, withoutZone).format(
-      new Date(epochSeconds * 1000)
-    );
+    const withoutZone = { ...base };
+    delete withoutZone.timeZone;
+    return dateFormatter(locale, withoutZone).format(date);
   }
 }
 
@@ -388,7 +484,7 @@ function showOnly(target) {
 function showLoading() {
   showOnly(dom.skeleton);
   document.body.dataset.sky = "partly-day";
-  if (dom.liveStatus) dom.liveStatus.textContent = t("loading");
+  document.body.dataset.phase = "day";
 }
 
 function showWeather() {
@@ -411,6 +507,7 @@ function startWeatherEnter() {
 function showEmpty() {
   showOnly(dom.emptyState);
   document.body.dataset.sky = "partly-day";
+  document.body.dataset.phase = "day";
   if (dom.liveStatus) dom.liveStatus.textContent = t("emptyTitle");
 }
 
@@ -437,6 +534,7 @@ function showError(error) {
   showOnly(dom.errorState);
   renderErrorText(error);
   document.body.dataset.sky = "cloudy";
+  document.body.dataset.phase = "day";
 }
 
 function errorMessage(error) {
@@ -469,6 +567,7 @@ function renderCityTabs() {
     const active = city.id === state.activeId;
     const tab = document.createElement("div");
     tab.className = `city-tab${active ? " is-active" : ""}`;
+    tab.dataset.cityId = city.id;
     tab.style.setProperty("--i", String(index));
 
     const main = document.createElement("button");
@@ -497,6 +596,30 @@ function renderCityTabs() {
   wrap.append(fragment);
 }
 
+/* A coarse phase for the sky wash: dawn/dusk get a warm horizon, night gets a
+   deep indigo one. Falls back to the API's is_day flag when sun times are
+   unavailable (for example near the poles). */
+function skyPhase(current, daily) {
+  const now = current?.time;
+  const sunrise = daily?.sunrise?.[0];
+  const sunset = daily?.sunset?.[0];
+  const fallback = current?.is_day === 1 ? "day" : "night";
+
+  if (!Number.isFinite(now) || !Number.isFinite(sunrise) || !Number.isFinite(sunset)) {
+    return fallback;
+  }
+
+  const windowSeconds = 60 * 60;
+  if (now >= sunrise - windowSeconds && now < sunrise + windowSeconds) {
+    return "dawn";
+  }
+  if (now >= sunset - windowSeconds && now < sunset + windowSeconds) {
+    return "dusk";
+  }
+  if (now >= sunrise && now < sunset) return "day";
+  return "night";
+}
+
 function renderWeather(city, data) {
   const current = data.current;
   const daily = data.daily;
@@ -508,6 +631,7 @@ function renderWeather(city, data) {
   );
 
   document.body.dataset.sky = info.sky;
+  document.body.dataset.phase = skyPhase(current, daily);
 
   dom.cityName.textContent = city.name;
   dom.citySub.textContent = [city.admin1, city.country]
@@ -907,14 +1031,46 @@ function addCity(city) {
   loadWeather(city);
 }
 
+function focusCityTab(cityId) {
+  if (!cityId) {
+    dom.searchInput.focus();
+    return;
+  }
+  const tab = [...dom.cityTabs.querySelectorAll(".city-tab")].find(
+    (item) => item.dataset.cityId === cityId
+  );
+  const target = tab?.querySelector(".city-tab-main") || dom.searchInput;
+  target.focus();
+}
+
+function undoRemoveCity(city, index, wasActive) {
+  if (state.cities.some((item) => item.id === city.id)) return;
+
+  state.cities.splice(Math.min(index, state.cities.length), 0, city);
+  store.saveCities(state.cities);
+
+  if (wasActive || !state.activeId) {
+    state.activeId = city.id;
+    store.saveActiveId(city.id);
+    renderCityTabs();
+    focusCityTab(city.id);
+    loadWeather(city);
+  } else {
+    renderCityTabs();
+    focusCityTab(city.id);
+  }
+}
+
 function removeCity(id) {
   const index = state.cities.findIndex((city) => city.id === id);
   if (index < 0) return;
 
-  state.cities.splice(index, 1);
+  const [removed] = state.cities.splice(index, 1);
+  const wasActive = state.activeId === id;
+  const hadFocus = dom.cityTabs.contains(document.activeElement);
   store.saveCities(state.cities);
 
-  if (state.activeId === id) {
+  if (wasActive) {
     const next =
       state.cities[Math.min(index, state.cities.length - 1)] || null;
     state.activeId = next ? next.id : null;
@@ -930,7 +1086,15 @@ function removeCity(id) {
     }
   }
 
+  const focusId =
+    state.cities[Math.min(index, state.cities.length - 1)]?.id || null;
   renderCityTabs();
+  if (hadFocus) focusCityTab(focusId);
+
+  toast(t("cityRemoved", { name: removed.name }), "info", {
+    actionLabel: t("undo"),
+    onAction: () => undoRemoveCity(removed, index, wasActive),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -950,6 +1114,7 @@ async function locate({ silent = false } = {}) {
 
   state.geoBusy = true;
   setLocateBusy(true);
+  preconnect("https://api.bigdatacloud.net");
 
   try {
     const position = await getPosition();
@@ -1109,6 +1274,9 @@ function renderSearchResults(items) {
   if (!items.length) {
     const empty = document.createElement("li");
     empty.className = "search-empty";
+    empty.setAttribute("role", "option");
+    empty.setAttribute("aria-disabled", "true");
+    empty.setAttribute("aria-selected", "false");
     empty.textContent = t("noResults");
     list.append(empty);
   } else {
@@ -1152,6 +1320,9 @@ function renderSearchMessage(message) {
   list.replaceChildren();
   const item = document.createElement("li");
   item.className = "search-empty";
+  item.setAttribute("role", "option");
+  item.setAttribute("aria-disabled", "true");
+  item.setAttribute("aria-selected", "false");
   item.textContent = message;
   list.append(item);
   list.hidden = false;
@@ -1239,13 +1410,28 @@ function populateSourceForm() {
   updateSourceFields();
 }
 
-function openSettings() {
+function openSettings({ focusSource = false } = {}) {
   if (!dom.settingsDialog) return;
   populateSourceForm();
+  syncDisplayControls();
   if (typeof dom.settingsDialog.showModal === "function") {
     if (!dom.settingsDialog.open) dom.settingsDialog.showModal();
   } else {
     dom.settingsDialog.setAttribute("open", "");
+  }
+
+  if (focusSource) {
+    window.requestAnimationFrame(() => {
+      const target =
+        dom.settingsDialog.querySelector(
+          'input[name="weatherSource"]:checked'
+        ) || dom.sourceHeading;
+      if (!target) return;
+      target.scrollIntoView({ block: "start" });
+      if (typeof target.focus === "function") {
+        target.focus({ preventScroll: true });
+      }
+    });
   }
 }
 
@@ -1295,6 +1481,7 @@ function saveSourceForm(event) {
   const changed = JSON.stringify(state.source) !== JSON.stringify(config);
   store.saveSourceConfig(config);
   state.source = config;
+  preconnectSource(config);
   closeSettings();
   renderAttribution();
 
@@ -1331,10 +1518,42 @@ function registerServiceWorker() {
 
   if (!secure) return;
 
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((error) => {
-      console.warn("Service worker registration failed:", error);
-    });
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((registration) => {
+        const offerUpdate = (worker) => {
+          toast(t("updateReady"), "info", {
+            actionLabel: t("refresh"),
+            onAction: () => worker.postMessage({ type: "SKIP_WAITING" }),
+          });
+        };
+
+        registration.addEventListener("updatefound", () => {
+          const worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (
+              worker.state === "installed" &&
+              navigator.serviceWorker.controller
+            ) {
+              offerUpdate(worker);
+            }
+          });
+        });
+      })
+      .catch((error) => {
+        console.warn("Service worker registration failed:", error);
+      });
   });
 }
 
@@ -1434,8 +1653,10 @@ function bindEvents() {
   dom.locateBtn.addEventListener("click", () => locate());
   dom.emptyLocateBtn.addEventListener("click", () => locate());
 
-  dom.settingsBtn.addEventListener("click", openSettings);
-  dom.errorSettingsBtn.addEventListener("click", openSettings);
+  dom.settingsBtn.addEventListener("click", () => openSettings());
+  dom.errorSettingsBtn.addEventListener("click", () =>
+    openSettings({ focusSource: true })
+  );
   dom.settingsCloseBtn.addEventListener("click", closeSettings);
   dom.settingsCancelBtn.addEventListener("click", closeSettings);
   dom.sourceForm.addEventListener("submit", saveSourceForm);
@@ -1451,36 +1672,22 @@ function bindEvents() {
     if (city) loadWeather(city);
   });
 
-  dom.themeBtn.addEventListener("click", toggleTheme);
-
-  dom.langBtn.addEventListener("click", () => {
-    const next = state.prefs.lang === "zh" ? "en" : "zh";
-    applyLanguage(next);
-    applyTheme();
-    updateUnitButton();
-    refreshCurrentLocationName();
-
-    if (
-      !dom.searchResults.hidden &&
-      dom.searchInput.value.trim().length >= 2
-    ) {
-      runSearch(dom.searchInput.value.trim());
-    }
+  dom.themeRadios.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (input.checked) setTheme(input.value);
+    });
   });
 
-  dom.unitBtn.addEventListener("click", () => {
-    state.prefs.unit = state.prefs.unit === "f" ? "c" : "f";
-    persistPrefs();
-    updateUnitButton();
+  dom.unitRadios.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (input.checked) setUnit(input.value);
+    });
+  });
 
-    if (
-      state.data &&
-      state.dataCityId === state.activeId &&
-      state.dataSource === state.source.id
-    ) {
-      const city = activeCity();
-      if (city) renderWeather(city, state.data);
-    }
+  dom.langRadios.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (input.checked) setLanguage(input.value);
+    });
   });
 
   colorSchemeMedia.addEventListener?.("change", () => {
@@ -1508,13 +1715,27 @@ function bindEvents() {
 
   if (dom.topbar) {
     let stuck = false;
+    let cityStuck = false;
     let ticking = false;
-    const syncTopbar = () => {
+    const syncChrome = () => {
       const next = window.scrollY > 4;
       if (next !== stuck) {
         stuck = next;
         dom.topbar.classList.toggle("is-stuck", stuck);
       }
+
+      if (dom.cityBar) {
+        const stickyTop = parseFloat(getComputedStyle(dom.cityBar).top);
+        const isStuck =
+          !dom.cityBar.hidden &&
+          Number.isFinite(stickyTop) &&
+          dom.cityBar.getBoundingClientRect().top <= stickyTop + 1;
+        if (isStuck !== cityStuck) {
+          cityStuck = isStuck;
+          dom.cityBar.classList.toggle("is-stuck", cityStuck);
+        }
+      }
+
       ticking = false;
     };
     window.addEventListener(
@@ -1522,11 +1743,12 @@ function bindEvents() {
       () => {
         if (ticking) return;
         ticking = true;
-        window.requestAnimationFrame(syncTopbar);
+        window.requestAnimationFrame(syncChrome);
       },
       { passive: true }
     );
-    syncTopbar();
+    window.addEventListener("resize", syncChrome, { passive: true });
+    syncChrome();
   }
 }
 
@@ -1556,7 +1778,7 @@ function init() {
 
   applyLanguage(state.prefs.lang);
   applyTheme();
-  updateUnitButton();
+  syncDisplayControls();
   renderAttribution();
 
   bindEvents();

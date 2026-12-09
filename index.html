@@ -1,13 +1,17 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://api.caiyunapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://api.caiyunapp.com https://weather.googleapis.com https://*.qweatherapi.com https://*.qweather.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SkyLite · 轻天气</title>
-  <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API 数据源，提供实时天气、逐小时与 7 天预报。">
+  <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API，提供实时天气、逐小时与 7 天预报，可安装并离线查看最近数据。">
   <meta name="theme-color" id="themeColorMeta" content="#0ea5e9">
   <meta name="color-scheme" content="light dark">
 
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
+  <link rel="dns-prefetch" href="https://api.bigdatacloud.net">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -28,6 +32,13 @@
             ? "dark"
             : "light";
         }
+        var lang = prefs.lang;
+        if (lang !== "zh" && lang !== "en") {
+          lang = /^zh\b/i.test(navigator.language || "") ? "zh" : "en";
+        }
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        document.title =
+          lang === "zh" ? "SkyLite · 轻天气" : "SkyLite · Weather";
         document.documentElement.dataset.theme = theme;
       } catch (error) {
         /* localStorage may be unavailable. */
@@ -37,15 +48,15 @@
 
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body data-sky="partly-day">
+<body data-sky="partly-day" data-phase="day">
   <a class="skip-link" href="#main" data-i18n="skipToContent">跳到主要内容</a>
 
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="SkyLite">
+      <a class="brand" href="./">
         <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
           <circle cx="40" cy="23" r="11" fill="#fbbf24"/>
-          <g fill="#e2e8f0">
+          <g class="brand-cloud">
             <circle cx="24" cy="41" r="10"/>
             <circle cx="35" cy="36" r="13"/>
             <circle cx="45" cy="43" r="8"/>
@@ -57,27 +68,24 @@
       </a>
 
       <div class="topbar-actions">
-        <button type="button" class="icon-btn install-btn" id="installBtn" hidden>
+        <button type="button" class="icon-btn install-btn" id="installBtn" hidden aria-label="安装" data-i18n-aria-label="install">
           <span class="icon" id="installIcon" aria-hidden="true"></span>
           <span class="install-label" data-i18n="install">安装</span>
         </button>
-        <button type="button" class="icon-btn" id="locateBtn" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
+        <button type="button" class="icon-btn" id="locateBtn" aria-label="使用我的位置" data-i18n-aria-label="useMyLocation" data-i18n-title="useMyLocation">
           <span class="icon" id="locateIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn" id="settingsBtn" data-i18n-aria-label="weatherSource" data-i18n-title="weatherSource">
+        <button type="button" class="icon-btn" id="settingsBtn" aria-label="设置" data-i18n-aria-label="settingsButton" data-i18n-title="settingsButton">
           <span class="icon" id="settingsIcon" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-btn text-btn" id="unitBtn" aria-label="°C" title="°C">°C</button>
-        <button type="button" class="icon-btn" id="themeBtn">
-          <span class="icon" id="themeIcon" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="icon-btn text-btn" id="langBtn" aria-label="Switch to English" title="Switch to English">EN</button>
       </div>
     </header>
 
-    <div class="search-wrap">
-      <form class="search-form" id="searchForm" role="search" novalidate>
-        <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+    <search class="search-wrap">
+      <form class="search-form" id="searchForm" novalidate>
+        <button type="submit" class="search-submit" aria-label="搜索城市" data-i18n-aria-label="searchLabel">
+          <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+        </button>
         <input
           type="search"
           id="searchInput"
@@ -91,11 +99,12 @@
           spellcheck="false"
           data-i18n-placeholder="searchPlaceholder"
           data-i18n-aria-label="searchLabel"
+          aria-label="搜索城市"
           placeholder="搜索城市，例如：南宁">
         <span class="search-spinner" id="searchSpinner" hidden aria-hidden="true"></span>
       </form>
       <ul class="search-results" id="searchResults" role="listbox" aria-label="搜索结果" hidden></ul>
-    </div>
+    </search>
 
     <nav class="city-bar" aria-label="已保存的城市">
       <div class="city-tabs" id="cityTabs"></div>
@@ -140,7 +149,7 @@
           <div class="panel-head">
             <h2 data-i18n="hourly">逐小时预报</h2>
           </div>
-          <div class="hourly" id="hourly"></div>
+          <div class="hourly" id="hourly" role="group" tabindex="0" aria-label="逐小时预报" data-i18n-aria-label="hourly"></div>
         </section>
 
         <section class="panel daily-panel">
@@ -188,91 +197,147 @@
     </footer>
   </div>
 
-  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
-    <form class="settings-form" id="sourceForm" novalidate>
+  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle" closedby="any">
+    <form class="settings-form" id="sourceForm" novalidate method="dialog">
       <div class="settings-body">
-      <div class="settings-head">
-        <h2 id="settingsTitle" data-i18n="sourceConfigTitle">天气数据源</h2>
-        <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" data-i18n-aria-label="close" data-i18n-title="close">
-          <span class="icon" id="settingsCloseIcon" aria-hidden="true"></span>
-        </button>
-      </div>
+        <div class="settings-head">
+          <h2 id="settingsTitle" data-i18n="settingsTitle">设置</h2>
+          <button type="button" class="icon-btn settings-close" id="settingsCloseBtn" aria-label="关闭" data-i18n-aria-label="close" data-i18n-title="close">
+            <span class="icon" id="settingsCloseIcon" aria-hidden="true"></span>
+          </button>
+        </div>
 
-      <p class="settings-intro" data-i18n="sourceConfigIntro">选择一个天气服务。API Key 只保存在此浏览器中，并直接发送给对应服务商。</p>
+        <section class="settings-group" aria-labelledby="displayHeading">
+          <h3 class="settings-group-title" id="displayHeading" data-i18n="displaySettings">显示</h3>
 
-      <fieldset class="source-options">
-        <legend class="sr-only" data-i18n="weatherSource">天气数据源</legend>
+          <div class="setting-row">
+            <span class="setting-label" data-i18n="theme">主题</span>
+            <div class="segmented" role="radiogroup" aria-label="主题" data-i18n-aria-label="theme">
+              <label class="segment">
+                <input type="radio" name="theme" value="auto">
+                <span data-i18n="themeAuto">自动</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="theme" value="light">
+                <span data-i18n="themeLightOption">浅色</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="theme" value="dark">
+                <span data-i18n="themeDarkOption">深色</span>
+              </label>
+            </div>
+          </div>
 
-        <label class="source-option">
-          <input type="radio" name="weatherSource" value="open-meteo">
-          <span class="source-option-body">
-            <span class="source-option-name" data-i18n="sourceOpenMeteo">Open-Meteo</span>
-            <span class="source-option-note" data-i18n="sourceOpenMeteoNote">免费、无需 API Key，默认数据源</span>
-          </span>
-        </label>
+          <div class="setting-row">
+            <span class="setting-label" data-i18n="units">单位</span>
+            <div class="segmented" role="radiogroup" aria-label="单位" data-i18n-aria-label="units">
+              <label class="segment">
+                <input type="radio" name="unit" value="c">
+                <span>°C</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="unit" value="f">
+                <span>°F</span>
+              </label>
+            </div>
+          </div>
 
-        <label class="source-option">
-          <input type="radio" name="weatherSource" value="qweather">
-          <span class="source-option-body">
-            <span class="source-option-name" data-i18n="sourceQWeather">和风天气</span>
-            <span class="source-option-note" data-i18n="sourceQWeatherNote">需要 API Host 与 API Key</span>
-          </span>
-        </label>
+          <div class="setting-row">
+            <span class="setting-label" data-i18n="language">语言</span>
+            <div class="segmented" role="radiogroup" aria-label="语言" data-i18n-aria-label="language">
+              <label class="segment">
+                <input type="radio" name="lang" value="zh">
+                <span>中文</span>
+              </label>
+              <label class="segment">
+                <input type="radio" name="lang" value="en">
+                <span>English</span>
+              </label>
+            </div>
+          </div>
 
-        <label class="source-option">
-          <input type="radio" name="weatherSource" value="caiyun">
-          <span class="source-option-body">
-            <span class="source-option-name" data-i18n="sourceCaiyun">彩云天气</span>
-            <span class="source-option-note" data-i18n="sourceCaiyunNote">需要 API Token，通过 JSONP 请求</span>
-          </span>
-        </label>
+          <p class="settings-note" data-i18n="displayImmediate">显示设置会立即生效。</p>
+        </section>
 
-        <label class="source-option">
-          <input type="radio" name="weatherSource" value="google">
-          <span class="source-option-body">
-            <span class="source-option-name" data-i18n="sourceGoogle">Google 天气</span>
-            <span class="source-option-note" data-i18n="sourceGoogleNote">需要 API Key，并启用结算账户</span>
-          </span>
-        </label>
-      </fieldset>
+        <section class="settings-group" aria-labelledby="sourceHeading">
+          <h3 class="settings-group-title" id="sourceHeading" data-i18n="weatherSource">天气数据源</h3>
 
-      <div class="source-fields" id="qweatherFields" hidden>
-        <label class="field">
-          <span class="field-label" data-i18n="qweatherHost">API Host</span>
-          <input type="text" id="qweatherHost" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherHostPlaceholder" placeholder="例如 abcxyz.qweatherapi.com">
-        </label>
-        <p class="field-help" data-i18n="qweatherHostHelp">在控制台 → 设置中查看 API Host。</p>
-        <label class="field">
-          <span class="field-label" data-i18n="qweatherKey">API Key</span>
-          <input type="password" id="qweatherKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherKeyPlaceholder" placeholder="粘贴和风天气 API Key">
-        </label>
-        <a class="field-link" href="https://console.qweather.com/" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
-      </div>
+          <p class="settings-intro" data-i18n="sourceConfigIntro">选择一个天气服务。API Key 只保存在此浏览器中，并直接发送给对应服务商。</p>
 
-      <div class="source-fields" id="caiyunFields" hidden>
-        <label class="field">
-          <span class="field-label" data-i18n="caiyunToken">API Token</span>
-          <input type="password" id="caiyunToken" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="caiyunTokenPlaceholder" placeholder="粘贴彩云天气 API Token">
-        </label>
-        <a class="field-link" href="https://dashboard.caiyunapp.com/" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
-      </div>
+          <fieldset class="source-options">
+            <legend class="sr-only" data-i18n="weatherSource">天气数据源</legend>
 
-      <div class="source-fields" id="googleFields" hidden>
-        <label class="field">
-          <span class="field-label" data-i18n="googleKey">API Key</span>
-          <input type="password" id="googleKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="googleKeyPlaceholder" placeholder="粘贴 Google API Key">
-        </label>
-        <p class="field-help" data-i18n="googleKeyHelp">需要在 Google Cloud 中启用 Weather API，并绑定有效的结算账户。</p>
-        <a class="field-link" href="https://console.cloud.google.com/apis/library/weather.googleapis.com" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
-      </div>
+            <label class="source-option">
+              <input type="radio" name="weatherSource" value="open-meteo">
+              <span class="source-option-body">
+                <span class="source-option-name" data-i18n="sourceOpenMeteo">Open-Meteo</span>
+                <span class="source-option-note" data-i18n="sourceOpenMeteoNote">免费、无需 API Key，默认数据源</span>
+              </span>
+            </label>
 
-      <p class="source-error" id="sourceError" role="alert" hidden></p>
-      <p class="settings-privacy" data-i18n="sourcePrivacy">密钥只保存在本机浏览器（localStorage），不会上传到 SkyLite 的服务器；天气请求会直接发往对应服务商。</p>
+            <label class="source-option">
+              <input type="radio" name="weatherSource" value="qweather">
+              <span class="source-option-body">
+                <span class="source-option-name" data-i18n="sourceQWeather">和风天气</span>
+                <span class="source-option-note" data-i18n="sourceQWeatherNote">需要 API Host 与 API Key</span>
+              </span>
+            </label>
+
+            <label class="source-option">
+              <input type="radio" name="weatherSource" value="caiyun">
+              <span class="source-option-body">
+                <span class="source-option-name" data-i18n="sourceCaiyun">彩云天气</span>
+                <span class="source-option-note" data-i18n="sourceCaiyunNote">需要 API Token，通过 JSONP 请求</span>
+              </span>
+            </label>
+
+            <label class="source-option">
+              <input type="radio" name="weatherSource" value="google">
+              <span class="source-option-body">
+                <span class="source-option-name" data-i18n="sourceGoogle">Google 天气</span>
+                <span class="source-option-note" data-i18n="sourceGoogleNote">需要 API Key，并启用结算账户</span>
+              </span>
+            </label>
+          </fieldset>
+
+          <div class="source-fields" id="qweatherFields" hidden>
+            <label class="field">
+              <span class="field-label" data-i18n="qweatherHost">API Host</span>
+              <input type="text" id="qweatherHost" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherHostPlaceholder" placeholder="例如 abcxyz.qweatherapi.com" aria-describedby="qweatherHostHelp">
+            </label>
+            <p class="field-help" id="qweatherHostHelp" data-i18n="qweatherHostHelp">在控制台 → 设置中查看 API Host。</p>
+            <label class="field">
+              <span class="field-label" data-i18n="qweatherKey">API Key</span>
+              <input type="password" id="qweatherKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="qweatherKeyPlaceholder" placeholder="粘贴和风天气 API Key">
+            </label>
+            <a class="field-link" href="https://console.qweather.com/" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
+          </div>
+
+          <div class="source-fields" id="caiyunFields" hidden>
+            <label class="field">
+              <span class="field-label" data-i18n="caiyunToken">API Token</span>
+              <input type="password" id="caiyunToken" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="caiyunTokenPlaceholder" placeholder="粘贴彩云天气 API Token">
+            </label>
+            <a class="field-link" href="https://dashboard.caiyunapp.com/" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
+          </div>
+
+          <div class="source-fields" id="googleFields" hidden>
+            <label class="field">
+              <span class="field-label" data-i18n="googleKey">API Key</span>
+              <input type="password" id="googleKey" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="googleKeyPlaceholder" placeholder="粘贴 Google API Key" aria-describedby="googleKeyHelp">
+            </label>
+            <p class="field-help" id="googleKeyHelp" data-i18n="googleKeyHelp">需要在 Google Cloud 中启用 Weather API，并绑定有效的结算账户。</p>
+            <a class="field-link" href="https://console.cloud.google.com/apis/library/weather.googleapis.com" target="_blank" rel="noopener noreferrer" data-i18n="getKey">获取密钥</a>
+          </div>
+
+          <p class="source-error" id="sourceError" role="alert" hidden></p>
+          <p class="settings-privacy" data-i18n="sourcePrivacy">密钥只保存在本机浏览器（localStorage），不会上传到 SkyLite 的服务器；天气请求会直接发往对应服务商。</p>
+        </section>
       </div>
 
       <div class="settings-actions">
-        <button type="button" class="ghost-btn" id="settingsCancelBtn" data-i18n="cancel">取消</button>
-        <button type="submit" class="primary-btn" id="settingsSaveBtn" data-i18n="save">保存</button>
+        <button type="button" class="ghost-btn" id="settingsCancelBtn" data-i18n="close">关闭</button>
+        <button type="submit" class="primary-btn" id="settingsSaveBtn" data-i18n="saveSource">保存数据源</button>
       </div>
     </form>
   </dialog>

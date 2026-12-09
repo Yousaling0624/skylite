@@ -1,10 +1,10 @@
 /**
  * SkyLite service worker.
- * App shell: cache-first. Weather API: network-first with cached fallback.
- * Bump VERSION whenever shell assets change.
+ * App shell: stale-while-revalidate. Weather API: network-first with cached
+ * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v4";
+const VERSION = "v6";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -34,7 +34,6 @@ const API_HOSTS = new Set([
   "api.open-meteo.com",
   "geocoding-api.open-meteo.com",
   "api.bigdatacloud.net",
-  "api-bdc.io",
 ]);
 
 /*
@@ -60,9 +59,17 @@ self.addEventListener("install", (event) => {
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
       await cache.addAll(SHELL_ASSETS);
-      await self.skipWaiting();
+      // Activate immediately on first install; on updates, wait for the page
+      // to ask (via SKIP_WAITING) so the user can be offered a refresh.
+      if (!self.registration.active) await self.skipWaiting();
     })()
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -103,7 +110,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.origin === self.location.origin) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(staleWhileRevalidate(event));
   }
 });
 
@@ -116,24 +123,46 @@ async function navigationHandler(request) {
   }
 }
 
-async function cacheFirst(request) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
+function staleWhileRevalidate(event) {
+  const { request } = event;
+  const cachePromise = caches.open(SHELL_CACHE);
+
+  // Start the revalidation immediately and keep the worker alive while it
+  // runs. waitUntil() must be called synchronously during event dispatch.
+  const network = cachePromise
+    .then((cache) =>
+      fetch(request).then((response) => {
+        if (response.ok) {
+          cache.put(request, response.clone()).catch(() => {
+            /* Cache writes are best-effort. */
+          });
+        }
+        return response;
+      })
+    )
+    .catch(() => null);
 
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      try {
-        const cache = await caches.open(SHELL_CACHE);
-        await cache.put(request, response.clone());
-      } catch {
-        /* Cache writes are best-effort. */
-      }
-    }
-    return response;
+    event.waitUntil(network.then(() => undefined).catch(() => undefined));
   } catch {
-    return Response.error();
+    /* The event may no longer be active. */
   }
+
+  return cachePromise
+    .then((cache) => cache.match(request))
+    .then((cached) => cached || network)
+    .then((response) => response || Response.error());
+}
+
+function fromCache(cached) {
+  const headers = new Headers(cached.headers);
+  headers.set("X-Skylite-Cached", "1");
+
+  return new Response(cached.body, {
+    status: cached.status,
+    statusText: cached.statusText,
+    headers,
+  });
 }
 
 async function networkFirst(request) {
@@ -147,20 +176,20 @@ async function networkFirst(request) {
       } catch {
         /* Cache writes are best-effort. */
       }
+      return response;
     }
+
+    // Server-side failures are worth papering over with the last good data.
+    if (response.status >= 500) {
+      const cached = await caches.match(request);
+      if (cached) return fromCache(cached);
+    }
+
     return response;
   } catch {
     const cached = await caches.match(request);
     if (!cached) throw new Error("Offline and no cached response");
-
-    const headers = new Headers(cached.headers);
-    headers.set("X-Skylite-Cached", "1");
-
-    return new Response(cached.body, {
-      status: cached.status,
-      statusText: cached.statusText,
-      headers,
-    });
+    return fromCache(cached);
   }
 }
 

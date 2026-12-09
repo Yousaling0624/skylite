@@ -1,0 +1,17 @@
+{
+  "name": "skylite",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SkyLite · 轻天气 — zero-build weather PWA",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "globals": "^17.0.0",
+    "vitest": "^5.0.0"
+  }
+}

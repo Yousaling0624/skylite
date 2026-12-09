@@ -128,7 +128,7 @@ export function compassDirection(degrees, lang = "zh") {
  * @param {number} value
  * @param {"zh"|"en"} lang
  */
-export function uvLevel(value, lang = "zh") {
+export function uvLevel(value, _lang = "zh") {
   if (!Number.isFinite(value)) return "";
   let key = "uvLow";
   if (value >= 11) key = "uvExtreme";
