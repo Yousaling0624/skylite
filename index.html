@@ -106,7 +106,7 @@
 
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="./">
+      <a class="brand" href="./" aria-label="SkyLite">
         <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
           <circle cx="40" cy="23" r="11" fill="#fbbf24"/>
           <g class="brand-cloud">
@@ -121,6 +121,9 @@
       </a>
 
       <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="searchBtn" aria-label="搜索城市" aria-haspopup="dialog" aria-expanded="false" data-i18n-aria-label="searchLabel" data-i18n-title="searchLabel">
+          <span class="icon" id="searchBtnIcon" aria-hidden="true"></span>
+        </button>
         <button type="button" class="icon-btn install-btn" id="installBtn" hidden aria-label="安装" data-i18n-aria-label="install">
           <span class="icon" id="installIcon" aria-hidden="true"></span>
           <span class="install-label" data-i18n="install">安装</span>
@@ -133,35 +136,6 @@
         </button>
       </div>
     </header>
-
-    <search class="search-wrap">
-      <form class="search-form" id="searchForm" novalidate>
-        <button type="submit" class="search-submit" aria-label="搜索城市" data-i18n-aria-label="searchLabel">
-          <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
-        </button>
-        <input
-          type="search"
-          id="searchInput"
-          class="search-input"
-          role="combobox"
-          aria-expanded="false"
-          aria-controls="searchResults"
-          aria-autocomplete="list"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          data-i18n-placeholder="searchPlaceholder"
-          data-i18n-aria-label="searchLabel"
-          aria-label="搜索城市"
-          placeholder="搜索城市，例如：南宁">
-        <span class="search-spinner" id="searchSpinner" hidden aria-hidden="true"></span>
-      </form>
-      <ul class="search-results" id="searchResults" role="listbox" aria-label="搜索结果" hidden></ul>
-    </search>
-
-    <nav class="city-bar" aria-label="已保存的城市">
-      <div class="city-tabs" id="cityTabs"></div>
-    </nav>
 
     <main id="main">
       <p class="sr-only" id="liveStatus" aria-live="polite"></p>
@@ -177,7 +151,12 @@
         <section class="current-card">
           <div class="current-head">
             <div class="current-place">
-              <h1 id="cityName">--</h1>
+              <h1 id="cityNameHeading">
+                <button type="button" class="city-title-btn" id="citySwitchBtn" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="savedCities">
+                  <span id="cityName">--</span>
+                  <span class="city-title-chevron" id="citySwitchChevron" aria-hidden="true"></span>
+                </button>
+              </h1>
               <p class="city-sub" id="citySub"></p>
               <p class="local-time" id="localTime"></p>
             </div>
@@ -249,6 +228,58 @@
       <p class="footer-note" data-i18n="footerNote">所有天气数据仅供参考，不构成任何决策依据。</p>
     </footer>
   </div>
+
+  <dialog class="search-dialog" id="searchDialog" aria-labelledby="searchDialogTitle" closedby="any">
+    <div class="search-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="searchDialogTitle" data-i18n="searchLabel">搜索城市</h2>
+        <button type="button" class="icon-btn" id="searchCloseBtn" aria-label="关闭" data-i18n-aria-label="close" data-i18n-title="close">
+          <span class="icon" id="searchCloseIcon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <search class="search-wrap">
+        <form class="search-form" id="searchForm" novalidate>
+          <button type="submit" class="search-submit" aria-label="搜索城市" data-i18n-aria-label="searchLabel">
+            <span class="search-icon" id="searchIcon" aria-hidden="true"></span>
+          </button>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="searchResults"
+            aria-autocomplete="list"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-i18n-placeholder="searchPlaceholder"
+            data-i18n-aria-label="searchLabel"
+            aria-label="搜索城市"
+            placeholder="搜索城市，例如：南宁">
+          <span class="search-spinner" id="searchSpinner" hidden aria-hidden="true"></span>
+        </form>
+        <ul class="search-results" id="searchResults" role="listbox" aria-label="搜索结果" hidden></ul>
+      </search>
+    </div>
+  </dialog>
+
+  <dialog class="city-dialog" id="cityDialog" aria-labelledby="cityDialogTitle" closedby="any">
+    <div class="city-sheet">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="cityDialogTitle" data-i18n="savedCities">已保存的城市</h2>
+        <button type="button" class="icon-btn" id="cityCloseBtn" aria-label="关闭" data-i18n-aria-label="close" data-i18n-title="close">
+          <span class="icon" id="cityCloseIcon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <nav class="city-bar" aria-label="已保存的城市" data-i18n-aria-label="savedCities">
+        <div class="city-tabs" id="cityTabs"></div>
+      </nav>
+      <button type="button" class="primary-btn city-add-btn" id="addCityBtn" data-i18n="addCity">添加城市</button>
+    </div>
+  </dialog>
 
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle" closedby="any">
     <form class="settings-form" id="sourceForm" novalidate method="dialog">

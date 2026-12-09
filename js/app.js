@@ -92,6 +92,17 @@ function cacheDom() {
     searchResults: $("#searchResults"),
     searchSpinner: $("#searchSpinner"),
     searchIcon: $("#searchIcon"),
+    searchBtn: $("#searchBtn"),
+    searchBtnIcon: $("#searchBtnIcon"),
+    searchDialog: $("#searchDialog"),
+    searchCloseBtn: $("#searchCloseBtn"),
+    searchCloseIcon: $("#searchCloseIcon"),
+    cityDialog: $("#cityDialog"),
+    cityCloseBtn: $("#cityCloseBtn"),
+    cityCloseIcon: $("#cityCloseIcon"),
+    citySwitchBtn: $("#citySwitchBtn"),
+    citySwitchChevron: $("#citySwitchChevron"),
+    addCityBtn: $("#addCityBtn"),
     locateBtn: $("#locateBtn"),
     locateIcon: $("#locateIcon"),
     settingsBtn: $("#settingsBtn"),
@@ -151,6 +162,10 @@ function cacheDom() {
 
 function setStaticIcons() {
   dom.searchIcon.innerHTML = uiIcon("search", 20);
+  dom.searchBtnIcon.innerHTML = uiIcon("search", 20);
+  dom.searchCloseIcon.innerHTML = uiIcon("close", 18);
+  dom.cityCloseIcon.innerHTML = uiIcon("close", 18);
+  dom.citySwitchChevron.innerHTML = uiIcon("chevron", 16);
   dom.locateIcon.innerHTML = uiIcon("locate", 20);
   dom.settingsIcon.innerHTML = uiIcon("settings", 20);
   dom.settingsCloseIcon.innerHTML = uiIcon("close", 18);
@@ -1021,6 +1036,7 @@ async function loadWeather(city, { silent = false } = {}) {
 }
 
 function selectCity(id) {
+  closeCityDialog();
   if (id === state.activeId) return;
   const city = state.cities.find((item) => item.id === id);
   if (!city) return;
@@ -1069,7 +1085,11 @@ function addCity(city) {
 
 function focusCityTab(cityId) {
   if (!cityId) {
-    dom.searchInput.focus();
+    if (dom.cityDialog?.open) {
+      dom.addCityBtn?.focus();
+    } else {
+      dom.searchInput.focus();
+    }
     return;
   }
   const tab = [...dom.cityTabs.querySelectorAll(".city-tab")].find(
@@ -1375,9 +1395,7 @@ function moveSearch(delta) {
 
 function chooseCity(item) {
   addCity(item);
-  dom.searchInput.value = "";
-  closeSearch();
-  dom.searchInput.blur();
+  closeSearchDialog();
 }
 
 async function runSearch(query) {
@@ -1484,6 +1502,70 @@ function closeSettings() {
   }
 }
 
+function openSearchDialog() {
+  if (!dom.searchDialog) return;
+  dom.searchBtn?.setAttribute("aria-expanded", "true");
+  if (typeof dom.searchDialog.showModal === "function") {
+    if (!dom.searchDialog.open) dom.searchDialog.showModal();
+  } else {
+    dom.searchDialog.setAttribute("open", "");
+  }
+  window.requestAnimationFrame(() => {
+    dom.searchInput.focus({ preventScroll: true });
+  });
+}
+
+function onSearchDialogClosed() {
+  dom.searchBtn?.setAttribute("aria-expanded", "false");
+  dom.searchInput.value = "";
+  closeSearch();
+}
+
+function closeSearchDialog() {
+  if (!dom.searchDialog) return;
+  if (
+    dom.searchDialog.open &&
+    typeof dom.searchDialog.close === "function"
+  ) {
+    dom.searchDialog.close();
+    return;
+  }
+  dom.searchDialog.removeAttribute("open");
+  onSearchDialogClosed();
+}
+
+function openCityDialog() {
+  if (!dom.cityDialog) return;
+  dom.citySwitchBtn?.setAttribute("aria-expanded", "true");
+  if (typeof dom.cityDialog.showModal === "function") {
+    if (!dom.cityDialog.open) dom.cityDialog.showModal();
+  } else {
+    dom.cityDialog.setAttribute("open", "");
+  }
+  window.requestAnimationFrame(() => {
+    const active = dom.cityTabs.querySelector(
+      ".city-tab.is-active .city-tab-main"
+    );
+    (active || dom.addCityBtn || dom.cityCloseBtn)?.focus({
+      preventScroll: true,
+    });
+  });
+}
+
+function onCityDialogClosed() {
+  dom.citySwitchBtn?.setAttribute("aria-expanded", "false");
+}
+
+function closeCityDialog() {
+  if (!dom.cityDialog) return;
+  if (dom.cityDialog.open && typeof dom.cityDialog.close === "function") {
+    dom.cityDialog.close();
+    return;
+  }
+  dom.cityDialog.removeAttribute("open");
+  onCityDialogClosed();
+}
+
 function validateSource(config) {
   if (config.id === "qweather") {
     if (!config.qweather.host) return t("sourceHostRequired");
@@ -1569,7 +1651,7 @@ function registerServiceWorker() {
 
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("./sw.js")
+      .register("./sw.js", { updateViaCache: "none" })
       .then((registration) => {
         const offerUpdate = (worker) => {
           toast(t("updateReady"), "info", {
@@ -1631,6 +1713,23 @@ function setupInstallPrompt() {
 /* -------------------------------------------------------------------------- */
 
 function bindEvents() {
+  dom.searchBtn?.addEventListener("click", openSearchDialog);
+  dom.searchCloseBtn?.addEventListener("click", closeSearchDialog);
+  dom.searchDialog?.addEventListener("close", onSearchDialogClosed);
+  dom.searchDialog?.addEventListener("click", (event) => {
+    if (event.target === dom.searchDialog) closeSearchDialog();
+  });
+  dom.citySwitchBtn?.addEventListener("click", openCityDialog);
+  dom.cityCloseBtn?.addEventListener("click", closeCityDialog);
+  dom.cityDialog?.addEventListener("close", onCityDialogClosed);
+  dom.cityDialog?.addEventListener("click", (event) => {
+    if (event.target === dom.cityDialog) closeCityDialog();
+  });
+  dom.addCityBtn?.addEventListener("click", () => {
+    closeCityDialog();
+    openSearchDialog();
+  });
+
   dom.searchForm.addEventListener("submit", (event) => {
     event.preventDefault();
     clearTimeout(state.searchTimer);
@@ -1755,7 +1854,6 @@ function bindEvents() {
 
   if (dom.topbar) {
     let stuck = false;
-    let cityStuck = false;
     let ticking = false;
 
     const syncTopbarHeight = () => {
@@ -1773,18 +1871,6 @@ function bindEvents() {
       if (next !== stuck) {
         stuck = next;
         dom.topbar.classList.toggle("is-stuck", stuck);
-      }
-
-      if (dom.cityBar) {
-        const stickyTop = parseFloat(getComputedStyle(dom.cityBar).top);
-        const isStuck =
-          !dom.cityBar.hidden &&
-          Number.isFinite(stickyTop) &&
-          dom.cityBar.getBoundingClientRect().top <= stickyTop + 1;
-        if (isStuck !== cityStuck) {
-          cityStuck = isStuck;
-          dom.cityBar.classList.toggle("is-stuck", cityStuck);
-        }
       }
 
       ticking = false;
