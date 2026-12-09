@@ -1717,6 +1717,17 @@ function bindEvents() {
     let stuck = false;
     let cityStuck = false;
     let ticking = false;
+
+    const syncTopbarHeight = () => {
+      const height = Math.ceil(dom.topbar.getBoundingClientRect().height);
+      if (height > 0) {
+        document.documentElement.style.setProperty(
+          "--topbar-h",
+          `${height}px`
+        );
+      }
+    };
+
     const syncChrome = () => {
       const next = window.scrollY > 4;
       if (next !== stuck) {
@@ -1747,7 +1758,15 @@ function bindEvents() {
       },
       { passive: true }
     );
-    window.addEventListener("resize", syncChrome, { passive: true });
+    window.addEventListener("resize", () => {
+      syncTopbarHeight();
+      syncChrome();
+    }, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      state.topbarObserver = new ResizeObserver(syncTopbarHeight);
+      state.topbarObserver.observe(dom.topbar, { box: "border-box" });
+    }
+    syncTopbarHeight();
     syncChrome();
   }
 }

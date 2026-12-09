@@ -1794,7 +1794,7 @@ html[data-theme="dark"] body::after {
 
 @media (max-width: 380px) {
   .brand-name {
-    display: none;
+    font-size: 1rem;
   }
 
   .topbar-actions {
