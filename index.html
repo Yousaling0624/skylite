@@ -46,6 +46,49 @@
     })();
   </script>
 
+  <script>
+    // Self-heal after a deploy. An older service worker can keep serving a
+    // stale app shell against freshly fetched HTML, which leaves the module
+    // crashing before it can register the update prompt. This runs before the
+    // module, so it still recovers the page when app.js fails to initialise.
+    (function () {
+      if (!("serviceWorker" in navigator)) return;
+
+      var hadController = Boolean(navigator.serviceWorker.controller);
+      var reloading = false;
+
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController || reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+
+      navigator.serviceWorker
+        .getRegistration()
+        .then(function (registration) {
+          if (!registration) return;
+
+          function activate(worker) {
+            if (worker) worker.postMessage({ type: "SKIP_WAITING" });
+          }
+
+          activate(registration.waiting);
+          registration.addEventListener("updatefound", function () {
+            var worker = registration.installing;
+            if (!worker) return;
+            worker.addEventListener("statechange", function () {
+              if (worker.state === "installed") activate(worker);
+            });
+          });
+
+          return registration.update();
+        })
+        .catch(function () {
+          /* Updates are best-effort. */
+        });
+    })();
+  </script>
+
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-sky="partly-day" data-phase="day">

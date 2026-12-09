@@ -84,15 +84,15 @@ Cloudflare Pages 自动提供 HTTPS，PWA 可以直接安装。
 
 ### 更新 Service Worker
 
-应用壳使用 stale-while-revalidate：改完 CSS/JS 后，已安装用户会在下次访问时自动拿到新资源。页面检测到新的 Service Worker 时会弹出“新版本已就绪”的刷新提示。
+应用壳使用 stale-while-revalidate：改完 CSS/JS 后，已安装用户会在下次访问时自动拿到新资源。新的 Service Worker 安装完成后会立即接管旧页面并自动刷新，避免“新 HTML + 旧 JS”的错配。
 
-如果修改了 `sw.js` 本身，或需要强制淘汰旧缓存，请把顶部的 `VERSION` 加一（例如 `v5` → `v6`）。
+如果修改了 `sw.js` 本身，或需要强制淘汰旧缓存，请把顶部的 `VERSION` 加一（例如 `v6` → `v7`）。
 
 ### 内容安全策略
 
 `index.html` 通过 `Content-Security-Policy` 把网络请求限制在白名单内。如果你使用不在 `*.qweatherapi.com` / `*.qweather.com` 下的和风天气 API Host，需要把该域名加入 `connect-src`；新增其他数据源时同理。
 
-`script-src` 中的 `'unsafe-inline'` 仅用于 `<head>` 里那段在首次绘制前恢复主题和语言的脚本。若你移除这段脚本，可以改用哈希并去掉 `'unsafe-inline'`；彩云天气的 JSONP 域名则单独列在 `script-src` 中。
+`script-src` 中的 `'unsafe-inline'` 仅用于 `<head>` 里那两段引导脚本（首次绘制前恢复主题/语言，以及部署后自救更新 Service Worker）。若你移除这几段脚本，可以改用哈希并去掉 `'unsafe-inline'`；彩云天气的 JSONP 域名则单独列在 `script-src` 中。
 
 ## 配置天气数据源
 

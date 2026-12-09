@@ -4,7 +4,7 @@
  * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -58,10 +58,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
-      await cache.addAll(SHELL_ASSETS);
-      // Activate immediately on first install; on updates, wait for the page
-      // to ask (via SKIP_WAITING) so the user can be offered a refresh.
-      if (!self.registration.active) await self.skipWaiting();
+      // Bypass the HTTP cache so a new worker can never seed its cache with a
+      // stale shell asset (new HTML pairing with old JS blanks the app).
+      await cache.addAll(
+        SHELL_ASSETS.map((url) => new Request(url, { cache: "reload" }))
+      );
+      // Take over immediately. If this worker stayed waiting while an older
+      // worker kept serving stale assets, open pages would stay broken until
+      // every tab was closed. The page reloads itself on controllerchange.
+      await self.skipWaiting();
     })()
   );
 });
