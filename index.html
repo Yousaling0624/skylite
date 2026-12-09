@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SkyLite · 轻天气</title>
   <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API，提供实时天气、逐小时与 7 天预报，可安装并离线查看最近数据。">
-  <meta name="theme-color" id="themeColorMeta" content="#0ea5e9">
+  <meta name="theme-color" id="themeColorMeta" content="#b5d5f4">
   <meta name="color-scheme" content="light dark">
 
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -40,6 +40,15 @@
         document.title =
           lang === "zh" ? "SkyLite · 轻天气" : "SkyLite · Weather";
         document.documentElement.dataset.theme = theme;
+        // Keep the status bar in sync before first paint. The app refines this
+        // later with the current sky palette; these are the neutral fallbacks.
+        var themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) {
+          themeColor.setAttribute(
+            "content",
+            theme === "dark" ? "#334153" : "#b5d5f4"
+          );
+        }
       } catch (error) {
         /* localStorage may be unavailable. */
       }
@@ -92,6 +101,7 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-sky="partly-day" data-phase="day">
+  <div class="status-scrim" aria-hidden="true"></div>
   <a class="skip-link" href="#main" data-i18n="skipToContent">跳到主要内容</a>
 
   <div class="app">
@@ -242,6 +252,7 @@
 
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle" closedby="any">
     <form class="settings-form" id="sourceForm" novalidate method="dialog">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="settings-body">
         <div class="settings-head">
           <h2 id="settingsTitle" data-i18n="settingsTitle">设置</h2>

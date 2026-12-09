@@ -71,6 +71,7 @@ const state = {
 
 const dom = {};
 const colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+let statusColorCanvas = null;
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -144,6 +145,7 @@ function cacheDom() {
     dailyTitle: $("#dailyTitle"),
     details: $("#details"),
     themeColorMeta: $("#themeColorMeta"),
+    statusScrim: $(".status-scrim"),
   });
 }
 
@@ -326,13 +328,51 @@ function resolvedTheme() {
   return colorSchemeMedia.matches ? "dark" : "light";
 }
 
+/* Turn any CSS colour (including color(srgb …) from color-mix) into an opaque
+   rgb() string, so it is safe to write into <meta name="theme-color">. */
+function normalizeColor(value, fallback) {
+  try {
+    if (!statusColorCanvas) {
+      statusColorCanvas = document.createElement("canvas");
+      statusColorCanvas.width = 1;
+      statusColorCanvas.height = 1;
+    }
+    const ctx = statusColorCanvas.getContext("2d");
+    if (!ctx) return fallback;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = fallback;
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, alpha] = ctx.getImageData(0, 0, 1, 1).data;
+    if (alpha === 0) return fallback;
+    return `rgb(${r}, ${g}, ${b})`;
+  } catch {
+    return fallback;
+  }
+}
+
+/* Keep the system status bar on the same colour as the top of the sky wash. */
+function syncThemeColor() {
+  if (!dom.themeColorMeta) return;
+
+  const fallback = resolvedTheme() === "dark" ? "#334153" : "#b5d5f4";
+  const resolved = dom.statusScrim
+    ? getComputedStyle(dom.statusScrim).backgroundColor
+    : fallback;
+  dom.themeColorMeta.content = normalizeColor(resolved, fallback);
+}
+
+/* Sky and phase always move together; refresh the status bar with them. */
+function setSky(sky, phase) {
+  document.body.dataset.sky = sky;
+  document.body.dataset.phase = phase;
+  syncThemeColor();
+}
+
 function applyTheme() {
   const theme = resolvedTheme();
   document.documentElement.dataset.theme = theme;
-
-  if (dom.themeColorMeta) {
-    dom.themeColorMeta.content = theme === "dark" ? "#0b1220" : "#0ea5e9";
-  }
+  syncThemeColor();
 }
 
 function syncDisplayControls() {
@@ -483,8 +523,7 @@ function showOnly(target) {
 
 function showLoading() {
   showOnly(dom.skeleton);
-  document.body.dataset.sky = "partly-day";
-  document.body.dataset.phase = "day";
+  setSky("partly-day", "day");
 }
 
 function showWeather() {
@@ -506,8 +545,7 @@ function startWeatherEnter() {
 
 function showEmpty() {
   showOnly(dom.emptyState);
-  document.body.dataset.sky = "partly-day";
-  document.body.dataset.phase = "day";
+  setSky("partly-day", "day");
   if (dom.liveStatus) dom.liveStatus.textContent = t("emptyTitle");
 }
 
@@ -533,8 +571,7 @@ function showError(error) {
   state.lastError = error || null;
   showOnly(dom.errorState);
   renderErrorText(error);
-  document.body.dataset.sky = "cloudy";
-  document.body.dataset.phase = "day";
+  setSky("cloudy", "day");
 }
 
 function errorMessage(error) {
@@ -630,8 +667,7 @@ function renderWeather(city, data) {
     lang
   );
 
-  document.body.dataset.sky = info.sky;
-  document.body.dataset.phase = skyPhase(current, daily);
+  setSky(info.sky, skyPhase(current, daily));
 
   dom.cityName.textContent = city.name;
   dom.citySub.textContent = [city.admin1, city.country]
@@ -1431,6 +1467,10 @@ function openSettings({ focusSource = false } = {}) {
       if (typeof target.focus === "function") {
         target.focus({ preventScroll: true });
       }
+    });
+  } else {
+    window.requestAnimationFrame(() => {
+      dom.settingsCloseBtn?.focus({ preventScroll: true });
     });
   }
 }
