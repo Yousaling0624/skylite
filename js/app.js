@@ -147,6 +147,7 @@ function cacheDom() {
     emptyIcon: $("#emptyIcon"),
     errorIcon: $("#errorIcon"),
     toast: $("#toast"),
+    toastContent: $("#toastContent"),
     cityName: $("#cityName"),
     citySub: $("#citySub"),
     localTime: $("#localTime"),
@@ -217,10 +218,11 @@ function hideToast() {
 
 function toast(message, type = "info", { actionLabel, onAction, duration } = {}) {
   const el = dom.toast;
+  const content = dom.toastContent;
   const text = document.createElement("span");
   text.className = "toast-text";
   text.textContent = message;
-  el.replaceChildren(text);
+  content.replaceChildren(text);
 
   if (actionLabel && onAction) {
     const action = document.createElement("button");
@@ -232,7 +234,7 @@ function toast(message, type = "info", { actionLabel, onAction, duration } = {})
       action.blur();
       onAction();
     });
-    el.append(action);
+    content.append(action);
   }
 
   el.dataset.type = type;

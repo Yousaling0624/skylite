@@ -23,5 +23,10 @@ API keys and tokens entered in the app are stored only in the browser's
 localStorage and are sent directly to the selected provider. They are not
 uploaded to any SkyLite server.
 
+The Liquid Glass web component in js/vendor/liquid-glass is vendored from
+@shayxo.dev/liquidglass 1.0.0 (https://github.com/shayann07/liquidglass) and
+is licensed under Apache-2.0. Its LICENSE and NOTICE files are included in
+that directory.
+
 The MIT License in the LICENSE file applies to the source code of this
 project, not to weather data or other third-party content.

@@ -24,6 +24,7 @@
 - **深色 / 浅色主题**：默认跟随系统，可手动切换并记住选择
 - **°C / °F**：温度、风速、降水单位同步转换
 - **PWA**：可安装到桌面/主屏幕，支持离线打开（应用壳 + 最近一次天气缓存）
+- **Liquid Glass 功能层**：底部 Dock、弹层与提示条使用真实的 SVG 折射、双模糊、色调与边缘高光；Chromium 中折射实时页面，其他浏览器自动降级为磨砂
 - **响应式**：手机、平板、桌面均可使用；支持安全区域（刘海屏）
 - **无追踪**：没有后端、没有分析脚本、没有 Cookie
 
@@ -36,6 +37,7 @@
 - [Photon](https://photon.komoot.io/) 与 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/)（区县反查备选服务；OSM 数据 © OpenStreetMap contributors）
 - Service Worker + Web App Manifest
 - 内联 SVG 天气图标（不依赖 emoji 或图标库）
+- [`@shayxo.dev/liquidglass`](https://github.com/shayann07/liquidglass) 的 `<liquid-glass>` Web Component（Apache-2.0，源码本地内置，不依赖 CDN）
 
 ## 本地运行
 
@@ -124,6 +126,8 @@ skylite/
 ├── sw.js                   # Service Worker（应用壳 + API 缓存）
 ├── js/
 │   ├── app.js              # 状态、渲染、事件、初始化
+│   ├── glass.js            # Liquid Glass 注册与主题同步
+│   ├── vendor/liquid-glass/ # 本地内置的 Liquid Glass HTML 渲染引擎
 │   ├── api.js              # 请求封装（天气、搜索与多级逆地理编码）
 │   ├── sources.js          # 天气源适配器与统一数据模型
 │   ├── i18n.js             # 中英文案与静态文本替换
@@ -176,6 +180,7 @@ SkyLite 没有后端服务，也不会收集任何用户数据：
 - **彩云天气**：可选数据源，数据与接口由 [彩云天气](https://www.caiyunapp.com/) 提供，使用时需遵守其服务条款与配额限制。
 - **Google Weather API**：可选数据源，数据与接口由 [Google Maps Platform](https://developers.google.com/maps/documentation/weather) 提供，使用时需遵守 Google Maps Platform 的服务条款，并自行承担相关费用。
 - **城市反查**：优先由 [BigDataCloud](https://www.bigdatacloud.com/) 提供，失败时回退到 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/) 与 [Photon](https://photon.komoot.io/)；OpenStreetMap 数据 © OpenStreetMap contributors，采用 ODbL 许可。
+- **Liquid Glass 组件**：`js/vendor/liquid-glass/` 来自 [shayann07/liquidglass](https://github.com/shayann07/liquidglass) 的 `@shayxo.dev/liquidglass@1.0.0`，采用 Apache-2.0 许可，许可与声明文件随目录一并保留。
 - **代码**：采用 [MIT License](./LICENSE)。第三方数据与服务的说明见 [NOTICE](./NOTICE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
 
 如果你部署或修改本项目，请保留页脚中的数据源署名链接。切换数据源后，页脚会自动更新为当前服务商。

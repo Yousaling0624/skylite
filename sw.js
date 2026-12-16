@@ -4,7 +4,7 @@
  * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v16";
+const VERSION = "v17";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   "./index.html",
   "./styles.css",
   "./js/app.js",
+  "./js/glass.js",
   "./js/api.js",
   "./js/sources.js",
   "./js/i18n.js",
@@ -23,6 +24,12 @@ const SHELL_ASSETS = [
   "./js/icons.js",
   "./js/store.js",
   "./js/place.js",
+  "./js/vendor/liquid-glass/element.mjs",
+  "./js/vendor/liquid-glass/engine.mjs",
+  "./js/vendor/liquid-glass/material.mjs",
+  "./js/vendor/liquid-glass/optics.mjs",
+  "./js/vendor/liquid-glass/canvaskit.mjs",
+  "./js/vendor/liquid-glass/vendor/skia/interaction.mjs",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
