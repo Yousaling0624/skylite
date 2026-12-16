@@ -3328,3 +3328,120 @@ html[data-theme="dark"] .source-error {
 .city-dialog .city-tab-remove:focus-visible {
   outline: none;
 }
+
+/* ---------- Touch press feedback ---------- */
+
+/* Pointer-down captures the touch point in JS. The control compresses under
+   the finger while a soft neutral bloom follows the touch and fades on release;
+   the spring transition supplies the rebound without introducing a focus box. */
+.tap-feedback {
+  --tap-sheen: color-mix(in srgb, var(--text) 14%, transparent);
+  --press-scale: 0.96;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: center;
+  transition:
+    transform 0.34s var(--ease-spring),
+    filter var(--dur-1) ease,
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease,
+    border-color var(--dur-1) ease,
+    opacity var(--dur-1) ease,
+    box-shadow var(--dur-2) ease;
+}
+
+.tap-feedback::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at var(--tap-x, 50%) var(--tap-y, 50%),
+    var(--tap-sheen) 0,
+    transparent 58%
+  );
+  opacity: 0;
+  transform: scale(0.32);
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.3s var(--ease-out);
+}
+
+.tap-feedback.is-tapped::after {
+  animation: tap-bloom 0.44s var(--ease-out) both;
+}
+
+.tap-feedback.is-pressed,
+.tap-feedback:active {
+  transform: scale(var(--press-scale));
+  filter: brightness(0.97);
+}
+
+.tap-feedback.is-pressed {
+  transition:
+    transform 0.1s ease-out,
+    filter 0.1s ease-out;
+}
+
+.tap-feedback.is-pressed::after,
+.tap-feedback:active::after {
+  opacity: 0.62;
+  transform: scale(1);
+}
+
+.tap-feedback.icon-btn,
+.tap-feedback.search-submit {
+  --press-scale: 0.92;
+}
+
+.tap-feedback.primary-btn,
+.tap-feedback.ghost-btn,
+.tap-feedback.refresh-btn {
+  --press-scale: 0.96;
+}
+
+.tap-feedback.source-option,
+.tap-feedback.search-result,
+.tap-feedback.city-title-btn {
+  --press-scale: 0.985;
+}
+
+.tap-feedback.segment span,
+.tap-feedback.toast-action,
+.tap-feedback.footer-brand,
+.tap-feedback.city-tab-main,
+.tap-feedback.city-tab-remove {
+  --press-scale: 0.95;
+}
+
+.tap-feedback.primary-btn,
+.city-tab.is-active .tap-feedback {
+  --tap-sheen: color-mix(in srgb, var(--on-accent) 38%, transparent);
+}
+
+@keyframes tap-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+  22% {
+    opacity: 0.8;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0.62;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tap-feedback.is-pressed,
+  .tap-feedback:active {
+    transform: none;
+  }
+}

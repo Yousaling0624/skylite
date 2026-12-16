@@ -22,6 +22,7 @@ import { store } from "./store.js";
 
 const REFRESH_MS = 10 * 60 * 1000;
 const SEARCH_DEBOUNCE_MS = 320;
+const TAP_FEEDBACK_MS = 440;
 
 const DEFAULT_CITIES = {
   zh: {
@@ -74,6 +75,8 @@ const state = {
 
 const dom = {};
 const colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+const tapFeedbackTimers = new WeakMap();
+const activeTapPresses = new Map();
 let statusColorCanvas = null;
 
 /* -------------------------------------------------------------------------- */
@@ -1887,7 +1890,73 @@ function setupInstallPrompt() {
 /* Events                                                                     */
 /* -------------------------------------------------------------------------- */
 
+function resolveTapFeedbackTarget(target) {
+  if (!(target instanceof Element)) return null;
+
+  const segment = target.closest(".segment");
+  if (segment) return segment.querySelector("span");
+
+  const sourceOption = target.closest(".source-option");
+  if (sourceOption) return sourceOption;
+
+  if (target.closest(".hourly, input, select, textarea, .skip-link")) {
+    return null;
+  }
+
+  return target.closest("button, .footer-brand");
+}
+
+function triggerTapFeedback(event) {
+  if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+
+  const control = resolveTapFeedbackTarget(event.target);
+  if (!control || control.matches(":disabled, [aria-disabled='true']")) return;
+
+  const rect = control.getBoundingClientRect();
+  const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+  const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+
+  control.style.setProperty("--tap-x", `${x}px`);
+  control.style.setProperty("--tap-y", `${y}px`);
+  control.classList.remove("is-tapped");
+  control.classList.add("tap-feedback");
+  control.classList.add("is-pressed");
+  activeTapPresses.set(event.pointerId, control);
+  void control.offsetWidth;
+  control.classList.add("is-tapped");
+
+  window.clearTimeout(tapFeedbackTimers.get(control));
+  tapFeedbackTimers.set(
+    control,
+    window.setTimeout(() => {
+      control.classList.remove("is-tapped");
+      tapFeedbackTimers.delete(control);
+    }, TAP_FEEDBACK_MS)
+  );
+}
+
+function releaseTapFeedback(event) {
+  const control = activeTapPresses.get(event.pointerId);
+  if (!control) return;
+  control.classList.remove("is-pressed");
+  activeTapPresses.delete(event.pointerId);
+}
+
 function bindEvents() {
+  document.addEventListener("pointerdown", triggerTapFeedback, {
+    passive: true,
+  });
+  window.addEventListener("pointerup", releaseTapFeedback, { passive: true });
+  window.addEventListener("pointercancel", releaseTapFeedback, {
+    passive: true,
+  });
+  window.addEventListener("blur", () => {
+    activeTapPresses.forEach((control) => {
+      control.classList.remove("is-pressed");
+    });
+    activeTapPresses.clear();
+  });
+
   dom.searchBtn?.addEventListener("click", openSearchDialog);
   dom.searchCloseBtn?.addEventListener("click", closeSearchDialog);
   dom.searchDialog?.addEventListener("close", onSearchDialogClosed);
