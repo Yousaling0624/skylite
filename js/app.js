@@ -1327,6 +1327,8 @@ async function locate({ silent = false } = {}) {
   state.geoBusy = true;
   setLocateBusy(true);
   preconnect("https://api.bigdatacloud.net");
+  preconnect("https://photon.komoot.io");
+  preconnect("https://nominatim.openstreetmap.org");
 
   try {
     const position = await getPosition();
@@ -1353,13 +1355,21 @@ async function locate({ silent = false } = {}) {
       }
     }
 
+    const previous = state.cities.find((item) => item.id === "loc");
+    const nearbyPrevious =
+      previous &&
+      Math.abs(previous.latitude - position.latitude) < 0.35 &&
+      Math.abs(previous.longitude - position.longitude) < 0.35
+        ? previous
+        : null;
+
     const city = {
       id: "loc",
-      name: info?.name || t("currentLocation"),
-      district: info?.district || "",
-      city: info?.city || "",
-      admin1: info?.admin1 || "",
-      country: info?.country || "",
+      name: info?.name || nearbyPrevious?.name || t("currentLocation"),
+      district: info?.district || nearbyPrevious?.district || "",
+      city: info?.city || nearbyPrevious?.city || "",
+      admin1: info?.admin1 || nearbyPrevious?.admin1 || "",
+      country: info?.country || nearbyPrevious?.country || "",
       latitude: position.latitude,
       longitude: position.longitude,
       isCurrent: true,
@@ -1375,7 +1385,13 @@ async function locate({ silent = false } = {}) {
     renderCityTabs();
 
     await loadWeather(city);
-    if (!silent) toast(t("located"));
+    if (!silent) {
+      const hasName = Boolean(info?.name || nearbyPrevious?.name);
+      toast(
+        t(hasName ? "located" : "locatedWithoutName"),
+        hasName ? "info" : "warn"
+      );
+    }
   } catch (error) {
     const key =
       error?.kind === "geo-denied"
@@ -1999,6 +2015,9 @@ function bindEvents() {
     rerenderCurrent();
     const city = activeCity();
     if (city) loadWeather(city, { silent: true });
+    if (state.cities.some((item) => item.id === "loc")) {
+      refreshCurrentLocationName();
+    }
   });
 
   window.addEventListener("offline", () => {

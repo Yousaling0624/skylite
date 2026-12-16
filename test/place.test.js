@@ -9,6 +9,7 @@ describe("shortPlaceName", () => {
     expect(shortPlaceName("南宁市")).toBe("南宁");
     expect(shortPlaceName("西乡塘区")).toBe("西乡塘");
     expect(shortPlaceName("陆川县")).toBe("陆川");
+    expect(shortPlaceName("西乡塘街道")).toBe("西乡塘");
     expect(shortPlaceName("延边朝鲜族自治州")).toBe("延边");
     expect(shortPlaceName("隆林各族自治县")).toBe("隆林");
     expect(shortPlaceName("巴马瑶族自治县")).toBe("巴马");

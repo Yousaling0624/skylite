@@ -2,7 +2,7 @@
 
 一个零构建、零运行时依赖的开源天气 PWA。使用原生 JavaScript、HTML 和 CSS 编写，可直接托管在 Cloudflare Pages 或 GitHub Pages 上。
 
-天气数据默认来自 [Open-Meteo](https://open-meteo.com/)，也可以在设置中切换到 [和风天气](https://www.qweather.com/)、[彩云天气](https://www.caiyunapp.com/) 或 [Google Maps Platform Weather API](https://developers.google.com/maps/documentation/weather)。城市反查使用 [BigDataCloud](https://www.bigdatacloud.com/)。
+天气数据默认来自 [Open-Meteo](https://open-meteo.com/)，也可以在设置中切换到 [和风天气](https://www.qweather.com/)、[彩云天气](https://www.caiyunapp.com/) 或 [Google Maps Platform Weather API](https://developers.google.com/maps/documentation/weather)。城市反查优先使用 [BigDataCloud](https://www.bigdatacloud.com/)，并在不可用时自动回退到 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/) 与 [Photon](https://photon.komoot.io/)。
 
 <p align="center">
   <img src="./docs/screenshot-light.png" alt="SkyLite 桌面端浅色模式" width="68%">
@@ -33,6 +33,7 @@
 - [Open-Meteo Forecast API](https://open-meteo.com/en/docs) 与 [Geocoding API](https://open-meteo.com/en/docs/geocoding-api)
 - [和风天气 API](https://dev.qweather.com/)、[彩云天气 API](https://docs.caiyunapp.com/)、[Google Weather API](https://developers.google.com/maps/documentation/weather)（可选，需自备密钥）
 - [BigDataCloud Reverse Geocode](https://www.bigdatacloud.com/geocoding-apis/reverse-geocode-client)（无需 API key）
+- [Photon](https://photon.komoot.io/) 与 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/)（区县反查备选服务；OSM 数据 © OpenStreetMap contributors）
 - Service Worker + Web App Manifest
 - 内联 SVG 天气图标（不依赖 emoji 或图标库）
 
@@ -123,7 +124,7 @@ skylite/
 ├── sw.js                   # Service Worker（应用壳 + API 缓存）
 ├── js/
 │   ├── app.js              # 状态、渲染、事件、初始化
-│   ├── api.js              # 请求封装（Open-Meteo / BigDataCloud）
+│   ├── api.js              # 请求封装（天气、搜索与多级逆地理编码）
 │   ├── sources.js          # 天气源适配器与统一数据模型
 │   ├── i18n.js             # 中英文案与静态文本替换
 │   ├── icons.js            # 内联 SVG 图标
@@ -164,7 +165,7 @@ SkyLite 没有后端服务，也不会收集任何用户数据：
 
 - 城市列表、语言、主题、单位等偏好只保存在浏览器 `localStorage` 中。
 - 天气数据源的 API Key / Token 也只保存在 `localStorage`，不会上传到 SkyLite 的服务器；请求会从浏览器直接发往你选择的服务商。
-- 只有在你点击定位或使用定位功能时，坐标才会发送给当前天气数据源（获取天气）和 BigDataCloud（反查城市名）。
+- 只有在你点击定位或使用定位功能时，坐标才会发送给当前天气数据源（获取天气）以及 BigDataCloud、OpenStreetMap Nominatim、Photon（反查区县与城市名；按顺序回退，前面的服务成功时不会继续请求）。
 - 城市搜索的关键词会发送给 Open-Meteo Geocoding API。
 - 彩云天气在浏览器端使用 JSONP 加载数据；Google Weather API 的密钥会作为请求参数发送给 Google。
 
@@ -174,7 +175,7 @@ SkyLite 没有后端服务，也不会收集任何用户数据：
 - **和风天气**：可选数据源，数据与接口由 [和风天气](https://www.qweather.com/) 提供，使用时需遵守其服务条款与配额限制。
 - **彩云天气**：可选数据源，数据与接口由 [彩云天气](https://www.caiyunapp.com/) 提供，使用时需遵守其服务条款与配额限制。
 - **Google Weather API**：可选数据源，数据与接口由 [Google Maps Platform](https://developers.google.com/maps/documentation/weather) 提供，使用时需遵守 Google Maps Platform 的服务条款，并自行承担相关费用。
-- **城市反查**：由 [BigDataCloud](https://www.bigdatacloud.com/) 提供。
+- **城市反查**：优先由 [BigDataCloud](https://www.bigdatacloud.com/) 提供，失败时回退到 [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/) 与 [Photon](https://photon.komoot.io/)；OpenStreetMap 数据 © OpenStreetMap contributors，采用 ODbL 许可。
 - **代码**：采用 [MIT License](./LICENSE)。第三方数据与服务的说明见 [NOTICE](./NOTICE)。MIT 许可仅适用于本项目的源代码，不适用于第三方天气数据。
 
 如果你部署或修改本项目，请保留页脚中的数据源署名链接。切换数据源后，页脚会自动更新为当前服务商。

@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://api.caiyunapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://api.caiyunapp.com https://weather.googleapis.com https://*.qweatherapi.com https://*.qweather.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://api.caiyunapp.com https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://photon.komoot.io https://nominatim.openstreetmap.org https://api.caiyunapp.com https://weather.googleapis.com https://*.qweatherapi.com https://*.qweather.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SkyLite · 轻天气</title>
   <meta name="description" content="SkyLite 是一个开源、轻量的天气 PWA，支持 Open-Meteo、和风天气、彩云天气和 Google Weather API，提供实时天气、逐小时与 7 天预报，可安装并离线查看最近数据。">
@@ -12,6 +12,8 @@
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
   <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin>
   <link rel="dns-prefetch" href="https://api.bigdatacloud.net">
+  <link rel="preconnect" href="https://photon.komoot.io" crossorigin>
+  <link rel="dns-prefetch" href="https://nominatim.openstreetmap.org">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">

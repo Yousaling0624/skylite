@@ -84,6 +84,7 @@ const TRANSLATIONS = {
     updateReady: "新版本已就绪",
     refresh: "刷新",
     located: "已更新为当前位置",
+    locatedWithoutName: "已更新为当前位置，区县名称暂时无法获取",
     weatherSource: "天气数据源",
     sourceConfigTitle: "天气数据源",
     sourceConfigIntro:
@@ -211,6 +212,8 @@ const TRANSLATIONS = {
     updateReady: "A new version is ready",
     refresh: "Refresh",
     located: "Updated to your current location",
+    locatedWithoutName:
+      "Updated to your current location, but the district name is unavailable",
     weatherSource: "Weather source",
     sourceConfigTitle: "Weather source",
     sourceConfigIntro:

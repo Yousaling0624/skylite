@@ -14,7 +14,10 @@ Optional weather data sources:
   Google Maps Platform terms and billing requirements.
 
 City search uses Open-Meteo Geocoding. Reverse geocoding uses BigDataCloud
-(https://www.bigdatacloud.com/).
+(https://www.bigdatacloud.com/), with OpenStreetMap Nominatim
+(https://nominatim.openstreetmap.org/) and Photon (https://photon.komoot.io/)
+as fallbacks. OpenStreetMap-derived place data is © OpenStreetMap contributors
+and available under the Open Database License (https://www.openstreetmap.org/copyright).
 
 API keys and tokens entered in the app are stored only in the browser's
 localStorage and are sent directly to the selected provider. They are not

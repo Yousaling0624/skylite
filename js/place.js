@@ -148,7 +148,7 @@ export function shortPlaceName(value) {
     return shortenOrKeep(original.slice(0, -3), original);
   }
 
-  const suffixes = ["地区", "省", "市", "盟", "区", "县", "旗"];
+  const suffixes = ["地区", "街道", "省", "市", "盟", "区", "县", "旗"];
   const suffix = suffixes.find((candidate) => original.endsWith(candidate));
   if (suffix) {
     return shortenOrKeep(original.slice(0, -suffix.length), original);

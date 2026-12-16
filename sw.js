@@ -4,7 +4,7 @@
  * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v14";
+const VERSION = "v15";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -35,6 +35,7 @@ const API_HOSTS = new Set([
   "api.open-meteo.com",
   "geocoding-api.open-meteo.com",
   "api.bigdatacloud.net",
+  "photon.komoot.io",
 ]);
 
 /*
