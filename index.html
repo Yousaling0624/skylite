@@ -160,7 +160,20 @@
             </div>
           </div>
 
-          <p class="updated" id="updatedAt"></p>
+          <div class="update-bar">
+            <p class="updated" id="updatedAt"></p>
+            <button
+              type="button"
+              class="refresh-btn"
+              id="refreshBtn"
+              aria-label="刷新天气"
+              data-i18n-aria-label="refresh"
+              data-i18n-title="refresh"
+            >
+              <span class="icon" id="refreshIcon" aria-hidden="true"></span>
+              <span data-i18n="refresh">刷新</span>
+            </button>
+          </div>
         </section>
 
         <section class="panel hourly-panel">

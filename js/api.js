@@ -18,7 +18,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchJSON(url, { timeout = 15000, signal, headers } = {}) {
+export async function fetchJSON(
+  url,
+  { timeout = 15000, signal, headers, cache = "no-store" } = {}
+) {
   const controller = new AbortController();
   let timedOut = false;
 
@@ -39,6 +42,7 @@ export async function fetchJSON(url, { timeout = 15000, signal, headers } = {}) 
       headers: { Accept: "application/json", ...(headers || {}) },
       mode: "cors",
       credentials: "omit",
+      cache,
     });
 
     if (!response.ok) {
@@ -102,10 +106,14 @@ export async function searchCities(query, lang, signal) {
       const latitude = Number(item.latitude);
       const longitude = Number(item.longitude);
       const fallbackId = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+      const admin2 = item.admin2 ? String(item.admin2) : "";
+      const admin3 = item.admin3 ? String(item.admin3) : "";
       return {
         id: `g:${item.id != null ? item.id : fallbackId}`,
         name: String(item.name || ""),
         admin1: item.admin1 ? String(item.admin1) : "",
+        district: admin3,
+        city: admin2,
         country: item.country ? String(item.country) : "",
         countryCode: item.country_code ? String(item.country_code) : "",
         latitude,
@@ -177,8 +185,57 @@ export async function fetchForecast(city, signal) {
   url.searchParams.set("temperature_unit", "celsius");
   url.searchParams.set("wind_speed_unit", "kmh");
   url.searchParams.set("precipitation_unit", "mm");
+  // Open-Meteo rounds current conditions to 15-minute intervals. A
+  // minute-scoped cache buster keeps browser/CDN caches from pinning an old
+  // condition while the service worker stores all buckets under one key.
+  url.searchParams.set("_skylite", String(Math.floor(Date.now() / 60000)));
 
   return fetchJSON(url, { signal, timeout: 20000 });
+}
+
+function cleanText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Convert a BigDataCloud reverse-geocode payload into the place fields used
+ * by SkyLite. Prefer the administrative county/district entry (level 6 in
+ * China), because `locality` can also be a street or neighbourhood.
+ *
+ * @param {Record<string, any>} data
+ */
+export function parseReverseGeocode(data) {
+  if (!data || typeof data !== "object") return null;
+
+  const administrative = Array.isArray(data.localityInfo?.administrative)
+    ? data.localityInfo.administrative.filter(
+        (item) => item && cleanText(item.name)
+      )
+    : [];
+
+  const atLevel = (level) =>
+    administrative.find((item) => Number(item.adminLevel) === level);
+
+  const locality = cleanText(data.locality);
+  const city =
+    cleanText(data.city) || cleanText(atLevel(5)?.name);
+  const province =
+    cleanText(data.principalSubdivision) || cleanText(atLevel(4)?.name);
+  const district =
+    cleanText(atLevel(6)?.name) ||
+    (locality && locality !== city ? locality : "") ||
+    cleanText(atLevel(7)?.name);
+  const name = district || locality || city || province;
+
+  if (!name) return null;
+
+  return {
+    name,
+    district,
+    city,
+    admin1: province,
+    country: cleanText(data.countryName),
+  };
 }
 
 /**
@@ -199,16 +256,7 @@ export async function reverseGeocode(latitude, longitude, lang) {
 
   try {
     const data = await fetchJSON(url, { timeout: 8000 });
-    const name =
-      data.city || data.locality || data.principalSubdivision || null;
-    if (!name) return null;
-    return {
-      name: String(name),
-      admin1: data.principalSubdivision
-        ? String(data.principalSubdivision)
-        : "",
-      country: data.countryName ? String(data.countryName) : "",
-    };
+    return parseReverseGeocode(data);
   } catch {
     return null;
   }

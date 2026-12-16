@@ -17,6 +17,7 @@ import {
 import { t, setLang, applyTranslations } from "./i18n.js";
 import { describeWeather, compassDirection, uvLevel } from "./weather.js";
 import { uiIcon, weatherIcon } from "./icons.js";
+import { placeLabel } from "./place.js";
 import { store } from "./store.js";
 
 const REFRESH_MS = 10 * 60 * 1000;
@@ -153,6 +154,8 @@ function cacheDom() {
     feelsLike: $("#feelsLike"),
     highLow: $("#highLow"),
     updatedAt: $("#updatedAt"),
+    refreshBtn: $("#refreshBtn"),
+    refreshIcon: $("#refreshIcon"),
     hourly: $("#hourly"),
     daily: $("#daily"),
     dailyTitle: $("#dailyTitle"),
@@ -172,7 +175,8 @@ function setStaticIcons() {
   dom.settingsIcon.innerHTML = uiIcon("settings", 20);
   dom.settingsCloseIcon.innerHTML = uiIcon("close", 18);
   dom.installIcon.innerHTML = uiIcon("install", 18);
-  dom.emptyIcon.innerHTML = weatherIcon("partly-day", 64);
+  dom.refreshIcon.innerHTML = uiIcon("refresh", 15);
+  dom.emptyIcon.innerHTML = weatherIcon("partly-day", 64, { animated: true });
   dom.errorIcon.innerHTML = uiIcon("alert", 64);
 }
 
@@ -619,6 +623,7 @@ function renderCityTabs() {
 
   state.cities.forEach((city, index) => {
     const active = city.id === state.activeId;
+    const label = placeLabel(city);
     const tab = document.createElement("div");
     tab.className = `city-tab${active ? " is-active" : ""}`;
     tab.dataset.cityId = city.id;
@@ -627,8 +632,8 @@ function renderCityTabs() {
     const main = document.createElement("button");
     main.type = "button";
     main.className = "city-tab-main";
-    main.textContent = city.name;
-    main.title = [city.admin1, city.country].filter(Boolean).join(" · ");
+    main.textContent = label.title;
+    main.title = label.subtitle || label.title;
     main.setAttribute("aria-current", active ? "true" : "false");
     main.addEventListener("click", () => selectCity(city.id));
 
@@ -636,8 +641,8 @@ function renderCityTabs() {
     remove.type = "button";
     remove.className = "city-tab-remove";
     remove.innerHTML = uiIcon("close", 13);
-    remove.setAttribute("aria-label", t("removeCity", { name: city.name }));
-    remove.title = t("removeCity", { name: city.name });
+    remove.setAttribute("aria-label", t("removeCity", { name: label.title }));
+    remove.title = t("removeCity", { name: label.title });
     remove.addEventListener("click", (event) => {
       event.stopPropagation();
       removeCity(city.id);
@@ -709,13 +714,12 @@ function renderWeather(city, data) {
     current.is_day === 1,
     lang
   );
+  const label = placeLabel(city);
 
   setSky(info.sky, skyPhase(current, daily));
 
-  dom.cityName.textContent = city.name;
-  dom.citySub.textContent = [city.admin1, city.country]
-    .filter(Boolean)
-    .join(" · ");
+  dom.cityName.textContent = label.title;
+  dom.citySub.textContent = label.subtitle;
 
   dom.localTime.textContent = formatTime(current.time, data.timezone, {
     weekday: "short",
@@ -723,7 +727,8 @@ function renderWeather(city, data) {
     day: "numeric",
   });
 
-  dom.currentIcon.innerHTML = weatherIcon(info.icon, 128);
+  dom.currentIcon.dataset.condition = info.icon;
+  dom.currentIcon.innerHTML = weatherIcon(info.icon, 128, { animated: true });
   dom.currentTemp.textContent = formatTemp(current.temperature_2m);
   dom.currentUnit.textContent = tempUnit();
   dom.condition.textContent = info.label;
@@ -748,7 +753,7 @@ function renderWeather(city, data) {
 
   if (dom.liveStatus) {
     dom.liveStatus.textContent = t("liveWeather", {
-      city: city.name,
+      city: label.title,
       condition: info.label,
       temp: formatTemp(current.temperature_2m),
     });
@@ -802,7 +807,9 @@ function renderHourly(data) {
 
     const icon = document.createElement("span");
     icon.className = "hour-icon";
-    icon.innerHTML = weatherIcon(info.icon, 34);
+    icon.innerHTML = weatherIcon(info.icon, 34, {
+      animated: index === start,
+    });
 
     const temp = document.createElement("span");
     temp.className = "hour-temp";
@@ -863,7 +870,7 @@ function renderDaily(data) {
 
     const icon = document.createElement("span");
     icon.className = "day-icon";
-    icon.innerHTML = weatherIcon(info.icon, 34);
+    icon.innerHTML = weatherIcon(info.icon, 34, { animated: index === 0 });
 
     const pop = document.createElement("span");
     pop.className = "day-pop";
@@ -974,6 +981,7 @@ function renderDetails(data) {
   items.forEach((item, index) => {
     const tile = document.createElement("div");
     tile.className = "detail";
+    tile.dataset.metric = item.icon;
     tile.style.setProperty("--i", String(index));
 
     const head = document.createElement("div");
@@ -1007,6 +1015,19 @@ function renderDetails(data) {
 /* Weather loading                                                            */
 /* -------------------------------------------------------------------------- */
 
+function setRefreshBusy(busy) {
+  if (!dom.refreshBtn) return;
+  dom.refreshBtn.disabled = busy;
+  dom.refreshBtn.setAttribute("aria-busy", busy ? "true" : "false");
+  dom.refreshBtn.classList.toggle("is-busy", busy);
+}
+
+function refreshActiveWeather() {
+  const city = activeCity();
+  if (!city || state.loading) return;
+  loadWeather(city, { silent: true });
+}
+
 async function loadWeather(city, { silent = false, direction = 0 } = {}) {
   if (!city) {
     showEmpty();
@@ -1017,6 +1038,7 @@ async function loadWeather(city, { silent = false, direction = 0 } = {}) {
   const controller = new AbortController();
   state.forecastAbort = controller;
   state.loading = true;
+  setRefreshBusy(true);
   const sourceId = state.source.id;
   const sourceConfig = state.source;
 
@@ -1061,6 +1083,7 @@ async function loadWeather(city, { silent = false, direction = 0 } = {}) {
     if (state.forecastAbort === controller) {
       state.forecastAbort = null;
       state.loading = false;
+      setRefreshBusy(false);
       dom.weather?.classList.remove("is-city-loading");
     }
   }
@@ -1280,7 +1303,7 @@ function removeCity(id) {
   renderCityTabs();
   if (hadFocus) focusCityTab(focusId);
 
-  toast(t("cityRemoved", { name: removed.name }), "info", {
+  toast(t("cityRemoved", { name: placeLabel(removed).title }), "info", {
     actionLabel: t("undo"),
     onAction: () => undoRemoveCity(removed, index, wasActive),
   });
@@ -1333,6 +1356,8 @@ async function locate({ silent = false } = {}) {
     const city = {
       id: "loc",
       name: info?.name || t("currentLocation"),
+      district: info?.district || "",
+      city: info?.city || "",
       admin1: info?.admin1 || "",
       country: info?.country || "",
       latitude: position.latitude,
@@ -1414,6 +1439,8 @@ async function refreshCurrentLocationName() {
   if (!info) return;
 
   city.name = info.name;
+  city.district = info.district || "";
+  city.city = info.city || "";
   city.admin1 = info.admin1;
   city.country = info.country;
   store.saveCities(state.cities);
@@ -1470,6 +1497,7 @@ function renderSearchResults(items) {
     list.append(empty);
   } else {
     items.forEach((item, index) => {
+      const label = placeLabel(item);
       const li = document.createElement("li");
       li.className = `search-result${
         index === state.searchIndex ? " is-active" : ""
@@ -1484,13 +1512,11 @@ function renderSearchResults(items) {
 
       const name = document.createElement("span");
       name.className = "sr-name";
-      name.textContent = item.name;
+      name.textContent = label.title;
 
       const meta = document.createElement("span");
       meta.className = "sr-meta";
-      meta.textContent = [item.admin1, item.country]
-        .filter(Boolean)
-        .join(" · ");
+      meta.textContent = label.subtitle;
 
       li.append(name, meta);
       li.addEventListener("mousedown", (event) => event.preventDefault());
@@ -1945,6 +1971,7 @@ function bindEvents() {
     const city = activeCity();
     if (city) loadWeather(city);
   });
+  dom.refreshBtn?.addEventListener("click", refreshActiveWeather);
 
   dom.themeRadios.forEach((input) => {
     input.addEventListener("change", () => {
@@ -1986,6 +2013,11 @@ function bindEvents() {
       loadWeather(city, { silent: true });
     }
   });
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || state.loading) return;
+    if (Date.now() - state.lastFetchAt > REFRESH_MS) refreshActiveWeather();
+  });
 }
 
 function startRefreshLoop() {
@@ -2023,6 +2055,9 @@ function init() {
   startRefreshLoop();
 
   renderCityTabs();
+  if (state.cities.some((city) => city.id === "loc")) {
+    refreshCurrentLocationName();
+  }
 
   const city = activeCity();
   if (city) loadWeather(city);

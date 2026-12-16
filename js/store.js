@@ -5,6 +5,7 @@
 
 const PREFIX = "skylite.";
 const GEO_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days
+const GEO_VERSION = 2;
 
 const PREF_DEFAULTS = {
   lang: null,
@@ -120,12 +121,15 @@ export const store = {
   getGeoCache(lang, latitude, longitude) {
     const cached = read(`geo.${lang}`, null);
     if (!cached || typeof cached !== "object") return null;
+    if (cached.version !== GEO_VERSION) return null;
     if (typeof cached.name !== "string") return null;
     if (Date.now() - Number(cached.ts || 0) > GEO_TTL) return null;
     if (roundCoord(cached.lat) !== roundCoord(latitude)) return null;
     if (roundCoord(cached.lon) !== roundCoord(longitude)) return null;
     return {
       name: cached.name,
+      district: typeof cached.district === "string" ? cached.district : "",
+      city: typeof cached.city === "string" ? cached.city : "",
       admin1: typeof cached.admin1 === "string" ? cached.admin1 : "",
       country: typeof cached.country === "string" ? cached.country : "",
     };
@@ -133,9 +137,12 @@ export const store = {
 
   saveGeoCache(lang, latitude, longitude, info) {
     write(`geo.${lang}`, {
+      version: GEO_VERSION,
       lat: roundCoord(latitude),
       lon: roundCoord(longitude),
       name: info.name,
+      district: info.district || "",
+      city: info.city || "",
       admin1: info.admin1 || "",
       country: info.country || "",
       ts: Date.now(),

@@ -4,7 +4,7 @@
  * fallback. Bump VERSION when the worker changes or old caches must be evicted.
  */
 
-const VERSION = "v13";
+const VERSION = "v14";
 const SHELL_CACHE = `skylite-shell-${VERSION}`;
 const API_CACHE = `skylite-api-${VERSION}`;
 const API_CACHE_LIMIT = 60;
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   "./js/weather.js",
   "./js/icons.js",
   "./js/store.js",
+  "./js/place.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -121,7 +122,7 @@ self.addEventListener("fetch", (event) => {
 
 async function navigationHandler(request) {
   try {
-    return await fetch(request);
+    return await fetch(request, { cache: "no-store" });
   } catch {
     const cached = await caches.match(INDEX_URL);
     return cached || Response.error();
@@ -136,7 +137,7 @@ function staleWhileRevalidate(event) {
   // runs. waitUntil() must be called synchronously during event dispatch.
   const network = cachePromise
     .then((cache) =>
-      fetch(request).then((response) => {
+      fetch(request, { cache: "no-store" }).then((response) => {
         if (response.ok) {
           cache.put(request, response.clone()).catch(() => {
             /* Cache writes are best-effort. */
@@ -170,13 +171,21 @@ function fromCache(cached) {
   });
 }
 
+function apiCacheKey(request) {
+  const url = new URL(request.url);
+  url.searchParams.delete("_skylite");
+  return new Request(url.href, { method: "GET" });
+}
+
 async function networkFirst(request) {
+  const cacheKey = apiCacheKey(request);
+
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: "no-store" });
     if (response.ok) {
       try {
         const cache = await caches.open(API_CACHE);
-        await cache.put(request, response.clone());
+        await cache.put(cacheKey, response.clone());
         await trimCache(cache, API_CACHE_LIMIT);
       } catch {
         /* Cache writes are best-effort. */
@@ -186,13 +195,15 @@ async function networkFirst(request) {
 
     // Server-side failures are worth papering over with the last good data.
     if (response.status >= 500) {
-      const cached = await caches.match(request);
+      const cache = await caches.open(API_CACHE);
+      const cached = await cache.match(cacheKey);
       if (cached) return fromCache(cached);
     }
 
     return response;
   } catch {
-    const cached = await caches.match(request);
+    const cache = await caches.open(API_CACHE);
+    const cached = await cache.match(cacheKey);
     if (!cached) throw new Error("Offline and no cached response");
     return fromCache(cached);
   }
